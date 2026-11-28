@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "723787888025",
+    "project_id": "bike-bc225",
+    "storage_bucket": "bike-bc225.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:723787888025:android:84d092806032322d534f08",
+        "android_client_info": {
+          "package_name": "com.bikerider.game"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "723787888025-ovjkea1q2h11i5s602c6410gntorn2ip.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCcImflZ93DxmBqyVi_5VGrd_YnpvMDJI8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "723787888025-ovjkea1q2h11i5s602c6410gntorn2ip.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
