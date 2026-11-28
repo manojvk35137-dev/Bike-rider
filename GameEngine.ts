@@ -49,7 +49,6 @@ export class GameEngine {
   public scenery: SceneryManager;
   public traffic: TrafficManager;
 
-  // Actual Bullet 350 GLB used in gameplay.
   private playerBikeGroup = new THREE.Group();
   private playerBikeModel: THREE.Group | null = null;
   private playerBikeLoadStarted = false;
@@ -291,22 +290,49 @@ export class GameEngine {
       (gltf) => {
         const loadedBike = gltf.scene;
 
-        // DEBUG: Print every GLB part name.
-        // This helps identify the real handlebar and front-wheel objects.
-        console.log('========== BULLET 350 GLB PARTS ==========');
+        // Display all model part names on the game screen.
+        const debugPanel = document.createElement('pre');
+
+        debugPanel.style.cssText = [
+          'position:fixed',
+          'left:8px',
+          'bottom:8px',
+          'z-index:99999',
+          'width:90vw',
+          'max-width:500px',
+          'max-height:38vh',
+          'overflow:auto',
+          'padding:10px',
+          'margin:0',
+          'background:rgba(0,0,0,0.9)',
+          'color:#00ff80',
+          'font-size:11px',
+          'line-height:1.5',
+          'white-space:pre-wrap',
+          'pointer-events:auto'
+        ].join(';');
+
+        const parts: string[] = [
+          'BULLET 350 MODEL PARTS',
+          '----------------------'
+        ];
 
         loadedBike.traverse((object) => {
-          console.log(
-            '[BULLET 350 PART]',
-            object.name,
-            '| TYPE:',
-            object.type,
-            '| POSITION:',
-            object.position.toArray()
+          const path: string[] = [];
+          let current: THREE.Object3D | null = object;
+
+          while (current && current !== loadedBike.parent) {
+            if (current.name) path.unshift(current.name);
+            current = current.parent;
+          }
+
+          parts.push(
+            `${object.type}: ${path.join(' / ') || '(unnamed)'}`
           );
         });
 
-        console.log('========== END BULLET 350 PARTS ==========');
+        debugPanel.textContent = parts.join('\n');
+        this.container.appendChild(debugPanel);
 
         // Match showroom orientation and sizing.
         loadedBike.rotation.y = Math.PI / 2;
