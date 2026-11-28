@@ -1,6 +1,6 @@
-
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { sounds } from './src/audio/SoundEffects';
 import { GAME_CONSTANTS, GameMode, GameStats } from './constants';
 import { CockpitModel } from './CockpitModel';
@@ -32,6 +32,11 @@ export class GameEngine {
   public cockpit: CockpitModel;
   public scenery: SceneryManager;
   public traffic: TrafficManager;
+
+  // The actual Bullet 350 GLB used by the showroom is also used in gameplay.
+  private playerBikeGroup = new THREE.Group();
+  private playerBikeModel: THREE.Group | null = null;
+  private playerBikeLoadStarted = false;
 
   public playerX = 0; public playerZ = 0;
   public speedKmh = 0; public targetSpeedKmh = 0;
@@ -140,6 +145,11 @@ export class GameEngine {
     this.cockpit = new CockpitModel(this.currentBike);
     this.camera.add(this.cockpit.group);
     this.scene.add(this.camera);
+
+    // Keep the GLB as a world-space bike, not a child of the camera.
+    this.playerBikeGroup.visible = false;
+    this.scene.add(this.playerBikeGroup);
+
     this.scenery = new SceneryManager(this.scene, maxAnisotropy);
     this.traffic = new TrafficManager(this.scene, this.mode, this.scenery.roadPath);
     this.traffic.onCollision = () => this.handleCrash();
@@ -148,12 +158,87 @@ export class GameEngine {
     sounds.setProfile(this.currentBike.sound);
     window.addEventListener('resize', this.onResize);
     this.updateCameraPerspective();
+    this.ensurePlayerBikeLoaded();
+  }
+
+  /** Load and normalize the same Bullet 350 model used by MotorcycleViewer3D. */
+  private ensurePlayerBikeLoaded() {
+    if (this.currentBike.id !== 'bullet-350') {
+      this.playerBikeGroup.visible = false;
+      this.cockpit.group.visible = true;
+      return;
+    }
+
+    if (this.playerBikeModel) {
+      this.playerBikeGroup.visible = true;
+      this.cockpit.group.visible = false;
+      return;
+    }
+    if (this.playerBikeLoadStarted) return;
+
+    this.playerBikeLoadStarted = true;
+    const loader = new GLTFLoader();
+    loader.load(
+      `${import.meta.env.BASE_URL}models/bullet-350.glb`,
+      (gltf) => {
+        const loadedBike = gltf.scene;
+        // Match the showroom orientation and sizing exactly.
+        loadedBike.rotation.y = Math.PI / 2;
+        loadedBike.updateMatrixWorld(true);
+        const rotatedBounds = new THREE.Box3().setFromObject(loadedBike);
+        const rotatedSize = rotatedBounds.getSize(new THREE.Vector3());
+        const rotatedCenter = rotatedBounds.getCenter(new THREE.Vector3());
+        const targetLength = 2.05;
+        const scale = targetLength / Math.max(rotatedSize.x, rotatedSize.z, 0.001);
+        loadedBike.scale.setScalar(scale);
+        loadedBike.position.set(
+          -rotatedCenter.x * scale,
+          -rotatedBounds.min.y * scale,
+          -rotatedCenter.z * scale
+        );
+        loadedBike.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+
+        this.playerBikeModel = loadedBike;
+        this.playerBikeGroup.add(loadedBike);
+        const isBulletSelected = this.currentBike.id === 'bullet-350';
+        this.playerBikeGroup.visible = isBulletSelected;
+        this.cockpit.group.visible = !isBulletSelected;
+        this.updatePlayerBikeTransform();
+      },
+      undefined,
+      (error) => {
+        this.playerBikeLoadStarted = false;
+        this.playerBikeGroup.visible = false;
+        this.cockpit.group.visible = true;
+        console.error('Bullet 350 gameplay GLB could not load; using the procedural cockpit.', error);
+      }
+    );
+  }
+
+  /** Keep the bike on the road while the camera stays at rider eye height. */
+  private updatePlayerBikeTransform() {
+    if (!this.playerBikeModel || this.currentBike.id !== 'bullet-350') return;
+    const roadDistance = -this.playerZ;
+    const roadSample = this.scenery.roadPath.sample(roadDistance);
+    this.playerBikeGroup.position.copy(
+      this.scenery.roadPath.toWorld(roadDistance, this.playerX + this.currentLean * 0.12, 0)
+    );
+    this.playerBikeGroup.rotation.order = 'YXZ';
+    this.playerBikeGroup.rotation.set(0, roadSample.yaw, this.currentLean, 'YXZ');
+    this.playerBikeGroup.visible = true;
+    this.cockpit.group.visible = false;
   }
 
   public setMotorcycle(bike: MotorcycleConfig) {
     this.currentBike = bike;
     this.cockpit.setMotorcycle(bike);
     sounds.setProfile(bike.sound);
+    this.ensurePlayerBikeLoaded();
     this.updateCameraPerspective();
   }
 
@@ -230,6 +315,7 @@ export class GameEngine {
     this.inputs.boost = false;
     this.camera.position.copy(this.scenery.roadPath.toWorld(-this.playerZ, this.playerX, GAME_CONSTANTS.CAMERA_HEIGHT));
     this.camera.rotation.set(GAME_CONSTANTS.CAMERA_BASE_PITCH, this.scenery.roadPath.getYaw(-this.playerZ), 0);
+    this.updatePlayerBikeTransform();
     this.updateCameraPerspective();
     this.skyDome.position.copy(this.camera.position);
     this.scenery.reset(this.playerZ);
@@ -301,8 +387,7 @@ export class GameEngine {
     } else if (this.throttleIntensity > 0.02) {
       if (this.inputs.boost) {
         // Nitro ON: unlimited acceleration, no top-speed cap.
-        this.speedKmh = currentSpeed +
-          bike.accelRate * 1.3 * this.throttleIntensity * delta;
+        this.speedKmh = currentSpeed + bike.accelRate * 1.3 * this.throttleIntensity * delta;
       } else {
         // Nitro OFF: retain the normal bike top-speed limit.
         const normalized = Math.min(1, currentSpeed / topSpeed);
@@ -352,13 +437,16 @@ export class GameEngine {
       )
     );
     this.camera.rotation.set(pitch, roadSample.yaw - steerDir * 0.035, this.currentLean);
+    this.updatePlayerBikeTransform();
     this.skyDome.position.copy(this.camera.position);
 
     const time = this.clock.getElapsedTime();
-    this.cockpit.updatePhysics(
-      steerDir, this.inputs.brake, this.throttleIntensity, this.speedKmh, time
-    );
-    this.cockpit.updateDash(this.speedKmh, this.rpmNorm, this.gear, this.distanceMeters);
+    if (this.currentBike.id !== 'bullet-350' || !this.playerBikeModel) {
+      this.cockpit.updatePhysics(
+        steerDir, this.inputs.brake, this.throttleIntensity, this.speedKmh, time
+      );
+      this.cockpit.updateDash(this.speedKmh, this.rpmNorm, this.gear, this.distanceMeters);
+    }
 
     this.scenery.update(this.playerZ);
     this.traffic.update(delta, this.playerX, this.playerZ, this.speedKmh, previousPlayerZ);
@@ -411,6 +499,7 @@ export class GameEngine {
         Math.max(0.35, GAME_CONSTANTS.CAMERA_HEIGHT - this.crashTimer * 1.8)
       )
     );
+    this.updatePlayerBikeTransform();
     this.skyDome.position.copy(this.camera.position);
     this.scenery.update(this.playerZ);
 
@@ -443,13 +532,13 @@ export class GameEngine {
       const targetH = 72 * Math.PI / 180;
       const vFov = 2 * Math.atan(Math.tan(targetH / 2) / aspect);
       this.camera.fov = Math.min(84, Math.max(62, vFov * 180 / Math.PI));
-      if (this.cockpit) {
+      if (this.cockpit && this.cockpit.group.visible) {
         this.cockpit.group.scale.setScalar(0.9);
         this.cockpit.group.position.set(0, -0.035, 0.03);
       }
     } else {
       this.camera.fov = 60;
-      if (this.cockpit) {
+      if (this.cockpit && this.cockpit.group.visible) {
         this.cockpit.group.scale.setScalar(1);
         this.cockpit.group.position.set(0, 0, 0);
       }
@@ -468,6 +557,23 @@ export class GameEngine {
     this.clearRemotePlayers();
     sounds.stopAll();
     this.scenery.dispose();
+
+    this.scene.remove(this.playerBikeGroup);
+    if (this.playerBikeModel) {
+      this.playerBikeModel.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach((material) => {
+          material.dispose();
+          for (const value of Object.values(material)) {
+            if (value instanceof THREE.Texture) value.dispose();
+          }
+        });
+      });
+      this.playerBikeModel = null;
+    }
+    this.cockpit.dispose();
     this.renderer.dispose();
 
     const skyMaterial = this.skyDome.material;
