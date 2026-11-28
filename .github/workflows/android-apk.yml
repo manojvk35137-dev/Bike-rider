@@ -55,7 +55,6 @@ jobs:
       - name: Configure Firebase Android
         run: |
           set -e
-
           cp google-services.json android/app/google-services.json
 
           python3 - <<'PY'
@@ -72,7 +71,6 @@ jobs:
                   print("ERROR: Missing Gradle file:", file)
                   sys.exit(1)
 
-          # Add Google Services Gradle dependency
           content = root.read_text()
           if "com.google.gms:google-services" not in content:
               match = re.search(r'(?m)^(\s*)dependencies\s*\{', content)
@@ -84,7 +82,6 @@ jobs:
               content = content[:match.end()] + insert + content[match.end():]
               root.write_text(content)
 
-          # Enable Google provider dependencies
           content = variables.read_text()
           match = re.search(r'\bext\s*\{', content)
           if not match:
@@ -101,7 +98,6 @@ jobs:
               content = content[:match.end()] + "\n" + "\n".join(additions) + content[match.end():]
               variables.write_text(content)
 
-          # Apply Google Services plugin to app
           content = app.read_text()
           if "com.google.gms.google-services" not in content:
               marker = "apply plugin: 'com.android.application'"
@@ -116,7 +112,7 @@ jobs:
                   sys.exit(1)
               app.write_text(content)
 
-          print("Firebase Android Gradle configuration completed.")
+          print("Firebase Android configuration completed.")
           PY
 
       - name: Set Android orientation to landscape
@@ -236,6 +232,11 @@ jobs:
 
       - name: Sync game into Android
         run: npx cap sync android
+
+      - name: Get Google Login SHA-1
+        working-directory: android
+        run: |
+          ./gradlew signingReport
 
       - name: Build debug APK
         working-directory: android
