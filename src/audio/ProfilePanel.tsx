@@ -92,7 +92,9 @@ export function ProfilePanel() {
 
     try {
       if (Capacitor.isNativePlatform()) {
-        const result = await FirebaseAuthentication.signInWithGoogle();
+        const result = await FirebaseAuthentication.signInWithGoogle({
+          useCredentialManager: false,
+        });
 
         const idToken = result.credential?.idToken;
         const accessToken = result.credential?.accessToken;
@@ -114,11 +116,20 @@ export function ProfilePanel() {
       setMessage('Google login successful!');
     } catch (error) {
       console.error('Google login failed:', error);
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : 'Google login failed. Please try again.'
-      );
+
+      const errorText =
+        error instanceof Error ? error.message : String(error);
+
+      if (
+        errorText.includes('10:') ||
+        errorText.toLowerCase().includes('developer_error')
+      ) {
+        setMessage(
+          'Google configuration error. Check Android SHA-1 in Firebase.'
+        );
+      } else {
+        setMessage(errorText || 'Google login failed. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -136,29 +147,31 @@ export function ProfilePanel() {
   };
 
   return (
-    <div className="fixed left-1/2 top-3 -translate-x-1/2 z-[100] text-white">
+    <div className="fixed left-1/2 top-3 z-[100] -translate-x-1/2 text-white">
+
       <button
         type="button"
         onClick={() => setOpened((value) => !value)}
-        className="flex items-center gap-2 rounded-full border border-amber-500/50 bg-black/90 px-3 py-2 shadow-lg"
+        className="flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-black/90 px-2.5 py-1.5 shadow-lg"
       >
         {user?.photoURL ? (
           <img
             src={user.photoURL}
             alt="Avatar"
-            className="h-8 w-8 rounded-full object-cover"
+            className="h-6 w-6 rounded-full object-cover"
           />
         ) : (
-          <span className="text-xl">👤</span>
+          <span className="text-base">👤</span>
         )}
 
-        <span className="text-xs font-bold text-amber-300">
+        <span className="text-[10px] font-bold tracking-wide text-amber-300">
           {user ? 'PROFILE' : 'LOGIN'}
         </span>
       </button>
 
       {opened && (
-        <div className="mt-2 w-[min(290px,calc(100vw-24px))] -translate-x-1/2 relative left-1/2 rounded-2xl border border-amber-500/40 bg-[#080808]/95 p-4 shadow-2xl">
+        <div className="relative left-1/2 mt-2 w-[min(280px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl border border-amber-500/40 bg-[#080808]/95 p-4 shadow-2xl">
+
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-black text-amber-300">
               RIDER PROFILE
@@ -192,7 +205,6 @@ export function ProfilePanel() {
                   <p className="truncate font-bold">
                     {profile?.displayName || user.displayName || 'Rider'}
                   </p>
-
                   <p className="truncate text-xs text-zinc-400">
                     {user.email}
                   </p>
@@ -204,7 +216,6 @@ export function ProfilePanel() {
                   <span className="text-sm text-zinc-300">
                     PLAYER LEVEL
                   </span>
-
                   <span className="font-black text-amber-300">
                     {profile?.level || 1}
                   </span>
@@ -240,7 +251,7 @@ export function ProfilePanel() {
               type="button"
               onClick={handleGoogleLogin}
               disabled={loading}
-              className="w-full rounded-xl bg-white p-3 font-bold text-black disabled:opacity-50"
+              className="w-full rounded-xl bg-white p-3 text-sm font-bold text-black disabled:opacity-50"
             >
               {loading ? 'Connecting...' : '🔵 Continue with Google'}
             </button>
