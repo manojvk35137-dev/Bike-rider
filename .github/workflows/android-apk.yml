@@ -233,16 +233,16 @@ jobs:
       - name: Sync game into Android
         run: npx cap sync android
 
-      - name: Get Google Login SHA-1
-        working-directory: android
-        run: |
-          ./gradlew signingReport
-
       - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
+
+      - name: Get Google Login SHA-1
+        working-directory: android
+        run: |
+          ./gradlew signingReport
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
