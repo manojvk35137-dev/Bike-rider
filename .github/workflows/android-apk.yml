@@ -36,6 +36,13 @@ jobs:
             exit 1
           fi
 
+      - name: Check Firebase config
+        run: |
+          if [ ! -f google-services.json ]; then
+            echo "ERROR: google-services.json not found."
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
@@ -44,6 +51,73 @@ jobs:
 
       - name: Create Android project
         run: npx cap add android
+
+      - name: Configure Firebase Android
+        run: |
+          set -e
+
+          cp google-services.json android/app/google-services.json
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          root = Path("android/build.gradle")
+          app = Path("android/app/build.gradle")
+          variables = Path("android/variables.gradle")
+
+          for file in (root, app, variables):
+              if not file.is_file():
+                  print("ERROR: Missing Gradle file:", file)
+                  sys.exit(1)
+
+          # Add Google Services Gradle dependency
+          content = root.read_text()
+          if "com.google.gms:google-services" not in content:
+              match = re.search(r'(?m)^(\s*)dependencies\s*\{', content)
+              if not match:
+                  print("ERROR: Root Gradle dependencies block not found")
+                  sys.exit(1)
+              indent = match.group(1) + "    "
+              insert = "\n" + indent + "classpath 'com.google.gms:google-services:4.6.0'"
+              content = content[:match.end()] + insert + content[match.end():]
+              root.write_text(content)
+
+          # Enable Google provider dependencies
+          content = variables.read_text()
+          match = re.search(r'\bext\s*\{', content)
+          if not match:
+              print("ERROR: ext block not found in variables.gradle")
+              sys.exit(1)
+
+          additions = []
+          if "rgcfaIncludeGoogle" not in content:
+              additions.append("    rgcfaIncludeGoogle = true")
+          if "androidxCredentialsVersion" not in content:
+              additions.append("    androidxCredentialsVersion = '1.3.0'")
+
+          if additions:
+              content = content[:match.end()] + "\n" + "\n".join(additions) + content[match.end():]
+              variables.write_text(content)
+
+          # Apply Google Services plugin to app
+          content = app.read_text()
+          if "com.google.gms.google-services" not in content:
+              marker = "apply plugin: 'com.android.application'"
+              if marker in content:
+                  content = content.replace(
+                      marker,
+                      marker + "\napply plugin: 'com.google.gms.google-services'",
+                      1
+                  )
+              else:
+                  print("ERROR: Android application plugin line not found")
+                  sys.exit(1)
+              app.write_text(content)
+
+          print("Firebase Android Gradle configuration completed.")
+          PY
 
       - name: Set Android orientation to landscape
         run: |
