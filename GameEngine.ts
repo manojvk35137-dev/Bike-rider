@@ -1,4 +1,3 @@
-
 /** Load the same Bullet 350 model used by the showroom. */
 private ensurePlayerBikeLoaded() {
   if (this.currentBike.id !== 'bullet-350') {
