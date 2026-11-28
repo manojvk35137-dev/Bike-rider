@@ -49,13 +49,17 @@ export function ProfilePanel() {
       profileRef,
       (snapshot) => {
         if (!snapshot.exists()) {
-          void setDoc(profileRef, {
-            displayName: user.displayName || 'Rider',
-            photoURL: user.photoURL || '',
-            xp: 0,
-            level: 1,
-            updatedAt: serverTimestamp(),
-          }, { merge: true }).catch((error) => {
+          void setDoc(
+            profileRef,
+            {
+              displayName: user.displayName || 'Rider',
+              photoURL: user.photoURL || '',
+              xp: 0,
+              level: 1,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          ).catch((error) => {
             console.error('Profile creation failed:', error);
             setMessage('Could not create online profile.');
           });
@@ -64,7 +68,6 @@ export function ProfilePanel() {
         }
 
         const data = snapshot.data();
-
         const xp = Math.max(0, Number(data.xp) || 0);
 
         setProfile({
@@ -133,7 +136,7 @@ export function ProfilePanel() {
   };
 
   return (
-    <div className="fixed right-3 top-3 z-[100] text-white">
+    <div className="fixed left-1/2 top-3 -translate-x-1/2 z-[100] text-white">
       <button
         type="button"
         onClick={() => setOpened((value) => !value)}
@@ -148,17 +151,19 @@ export function ProfilePanel() {
         ) : (
           <span className="text-xl">👤</span>
         )}
+
         <span className="text-xs font-bold text-amber-300">
           {user ? 'PROFILE' : 'LOGIN'}
         </span>
       </button>
 
       {opened && (
-        <div className="mt-2 w-[min(290px,calc(100vw-24px))] rounded-2xl border border-amber-500/40 bg-[#080808]/95 p-4 shadow-2xl">
+        <div className="mt-2 w-[min(290px,calc(100vw-24px))] -translate-x-1/2 relative left-1/2 rounded-2xl border border-amber-500/40 bg-[#080808]/95 p-4 shadow-2xl">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-black text-amber-300">
               RIDER PROFILE
             </h2>
+
             <button
               type="button"
               onClick={() => setOpened(false)}
@@ -187,6 +192,7 @@ export function ProfilePanel() {
                   <p className="truncate font-bold">
                     {profile?.displayName || user.displayName || 'Rider'}
                   </p>
+
                   <p className="truncate text-xs text-zinc-400">
                     {user.email}
                   </p>
@@ -195,7 +201,10 @@ export function ProfilePanel() {
 
               <div className="mt-4 rounded-xl border border-amber-500/30 bg-zinc-900 p-3">
                 <div className="flex justify-between">
-                  <span className="text-sm text-zinc-300">PLAYER LEVEL</span>
+                  <span className="text-sm text-zinc-300">
+                    PLAYER LEVEL
+                  </span>
+
                   <span className="font-black text-amber-300">
                     {profile?.level || 1}
                   </span>
@@ -203,7 +212,9 @@ export function ProfilePanel() {
 
                 <div className="mt-2 flex justify-between text-xs text-zinc-400">
                   <span>XP</span>
-                  <span>{profile?.xp || 0} / {((profile?.level || 1) * 100)}</span>
+                  <span>
+                    {profile?.xp || 0} / {((profile?.level || 1) * 100)}
+                  </span>
                 </div>
 
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-700">
