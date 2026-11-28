@@ -1,8 +1,8 @@
-
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { sounds } from './SoundEffects';
 import { RoyalEnfieldIntro } from './RoyalEnfieldIntro';
+import { ProfilePanel } from './ProfilePanel';
 
 import { GameOverModal } from '../../GameOverModal';
 import { HUD } from '../../HUD';
@@ -1273,6 +1273,10 @@ export default function App() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black font-sans select-none">
       <div ref={canvasMountRef} className="absolute inset-0 h-full w-full" />
+
+      {!showIntro && !gameStarted && !isPaused && !isGameOver && (
+        <ProfilePanel />
+      )}
 
       {showIntro && (
         <RoyalEnfieldIntro
