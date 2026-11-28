@@ -38,6 +38,9 @@ export class GameEngine {
   private playerBikeModel: THREE.Group | null = null;
   private playerBikeLoadStarted = false;
 
+  // Move the rider viewpoint slightly backward so more of the tank is visible.
+  private readonly RIDER_CAMERA_BACK_OFFSET = 0.32;
+
   public playerX = 0; public playerZ = 0;
   public speedKmh = 0; public targetSpeedKmh = 0;
   public currentLean = 0; public targetLean = 0;
@@ -313,7 +316,13 @@ export class GameEngine {
     this.gear = 1; this.rpmNorm = 0.2; this.currentLean = 0; this.targetLean = 0;
     this.throttleIntensity = 0; this.brakeIntensity = 0;
     this.inputs.boost = false;
-    this.camera.position.copy(this.scenery.roadPath.toWorld(-this.playerZ, this.playerX, GAME_CONSTANTS.CAMERA_HEIGHT));
+    this.camera.position.copy(
+      this.scenery.roadPath.toWorld(
+        -this.playerZ - this.RIDER_CAMERA_BACK_OFFSET,
+        this.playerX,
+        GAME_CONSTANTS.CAMERA_HEIGHT - 0.02
+      )
+    );
     this.camera.rotation.set(GAME_CONSTANTS.CAMERA_BASE_PITCH, this.scenery.roadPath.getYaw(-this.playerZ), 0);
     this.updatePlayerBikeTransform();
     this.updateCameraPerspective();
@@ -431,9 +440,9 @@ export class GameEngine {
     const roadSample = this.scenery.roadPath.sample(-this.playerZ);
     this.camera.position.copy(
       this.scenery.roadPath.toWorld(
-        -this.playerZ,
+        -this.playerZ - this.RIDER_CAMERA_BACK_OFFSET,
         this.playerX + this.currentLean * 0.12,
-        GAME_CONSTANTS.CAMERA_HEIGHT
+        GAME_CONSTANTS.CAMERA_HEIGHT - 0.02
       )
     );
     this.camera.rotation.set(pitch, roadSample.yaw - steerDir * 0.035, this.currentLean);
@@ -494,9 +503,9 @@ export class GameEngine {
     this.playerZ -= (this.speedKmh / 3.6) * delta;
     this.camera.position.copy(
       this.scenery.roadPath.toWorld(
-        -this.playerZ,
+        -this.playerZ - this.RIDER_CAMERA_BACK_OFFSET,
         this.playerX,
-        Math.max(0.35, GAME_CONSTANTS.CAMERA_HEIGHT - this.crashTimer * 1.8)
+        Math.max(0.35, GAME_CONSTANTS.CAMERA_HEIGHT - this.crashTimer * 1.8 - 0.02)
       )
     );
     this.updatePlayerBikeTransform();
