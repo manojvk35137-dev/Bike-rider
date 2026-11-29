@@ -10,6 +10,9 @@ import { MOTORCYCLE_REGISTRY, MotorcycleConfig } from './motorcycles';
 import { TrafficManager } from './TrafficManager';
 import { createSkyDomeTexture } from './textures';
 
+const SMOOTH_MODE_KEY = 'moto_rider_smooth_mode';
+const GRAPHICS_EVENT = 'moto-rider-graphics-change';
+
 export interface InputState {
   steerLeft: boolean;
   steerRight: boolean;
@@ -55,6 +58,10 @@ export class GameEngine {
 
   private readonly RIDER_CAMERA_BACK_OFFSET = 0.32;
 
+  private isSoftwareGl = false;
+  private isMobile = false;
+  private smoothMode = false;
+
   public playerX = 0;
   public playerZ = 0;
   public speedKmh = 0;
@@ -92,7 +99,6 @@ export class GameEngine {
 
   private clock: THREE.Clock;
   private animFrameId = 0;
-  private isSoftwareGl = false;
   private remoteBikes = new Map<string, RemoteBike>();
 
   public onStatsUpdate?: (stats: GameStats) => void;
@@ -104,6 +110,12 @@ export class GameEngine {
   ) {
     this.container = container;
     this.currentBike = initialBike;
+
+    this.isMobile = /Android|iPhone|iPad|Mobile/i.test(
+      navigator.userAgent
+    );
+
+    this.smoothMode = this.readSmoothMode();
 
     this.isSoftwareGl = (() => {
       const canvas = document.createElement('canvas');
@@ -124,7 +136,7 @@ export class GameEngine {
     })();
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !this.smoothMode,
       powerPreference: 'high-performance',
       alpha: false,
       stencil: false,
@@ -135,17 +147,16 @@ export class GameEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
 
-    const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl
-        ? 1
-        : Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2)
-    );
-
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled =
+      !this.isSoftwareGl && !this.smoothMode;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+
+    this.applyRenderResolution();
+
+    this.renderer.setSize(
+      container.clientWidth,
+      container.clientHeight
+    );
 
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -208,12 +219,12 @@ export class GameEngine {
 
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.1);
     sun.position.set(35, 75, -50);
-    sun.castShadow = !this.isSoftwareGl;
+    sun.castShadow = !this.isSoftwareGl && !this.smoothMode;
 
     if (sun.castShadow) {
       sun.shadow.mapSize.set(
-        isMobile ? 1024 : 2048,
-        isMobile ? 1024 : 2048
+        this.isMobile ? 1024 : 2048,
+        this.isMobile ? 1024 : 2048
       );
 
       sun.shadow.camera.near = 10;
@@ -232,7 +243,7 @@ export class GameEngine {
     );
 
     const maxAnisotropy = Math.min(
-      8,
+      this.smoothMode ? 2 : 8,
       this.renderer.capabilities.getMaxAnisotropy()
     );
 
@@ -259,9 +270,93 @@ export class GameEngine {
     sounds.setProfile(this.currentBike.sound);
 
     window.addEventListener('resize', this.onResize);
+    window.addEventListener(
+      GRAPHICS_EVENT,
+      this.onGraphicsModeChange
+    );
 
     this.updateCameraPerspective();
     this.ensurePlayerBikeLoaded();
+  }
+
+  private readSmoothMode(): boolean {
+    try {
+      return localStorage.getItem(SMOOTH_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  private applyRenderResolution() {
+    const deviceRatio = window.devicePixelRatio || 1;
+
+    let pixelRatio: number;
+
+    if (this.isSoftwareGl) {
+      pixelRatio = 1;
+    } else if (this.smoothMode) {
+      // Reduced internal resolution for performance.
+      pixelRatio = Math.min(deviceRatio, 0.55);
+    } else {
+      pixelRatio = Math.min(
+        deviceRatio,
+        this.isMobile ? 1.5 : 2
+      );
+    }
+
+    this.renderer.setPixelRatio(pixelRatio);
+  }
+
+  private onGraphicsModeChange = (event: Event) => {
+    const customEvent = event as CustomEvent<{ smoothMode?: boolean }>;
+
+    const nextMode =
+      typeof customEvent.detail?.smoothMode === 'boolean'
+        ? customEvent.detail.smoothMode
+        : this.readSmoothMode();
+
+    this.setSmoothMode(nextMode);
+  };
+
+  private setSmoothMode(enabled: boolean) {
+    if (this.smoothMode === enabled) {
+      this.updateBikeVisibility();
+      return;
+    }
+
+    this.smoothMode = enabled;
+
+    this.applyRenderResolution();
+
+    this.renderer.shadowMap.enabled =
+      !this.isSoftwareGl && !this.smoothMode;
+
+    this.scene.traverse((object) => {
+      if (object instanceof THREE.DirectionalLight) {
+        object.castShadow =
+          !this.isSoftwareGl && !this.smoothMode;
+      }
+    });
+
+    this.renderer.setSize(
+      this.container.clientWidth,
+      this.container.clientHeight
+    );
+
+    this.updateBikeVisibility();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateBikeVisibility() {
+    const isBullet = this.currentBike.id === 'bullet-350';
+
+    if (isBullet && this.playerBikeModel && !this.smoothMode) {
+      this.playerBikeGroup.visible = true;
+      this.cockpit.group.visible = false;
+    } else {
+      this.playerBikeGroup.visible = false;
+      this.cockpit.group.visible = true;
+    }
   }
 
   /** Load Bullet 350 GLB model. */
@@ -273,8 +368,7 @@ export class GameEngine {
     }
 
     if (this.playerBikeModel) {
-      this.playerBikeGroup.visible = true;
-      this.cockpit.group.visible = false;
+      this.updateBikeVisibility();
       return;
     }
 
@@ -316,10 +410,7 @@ export class GameEngine {
         this.playerBikeModel = loadedBike;
         this.playerBikeGroup.add(loadedBike);
 
-        const selected = this.currentBike.id === 'bullet-350';
-        this.playerBikeGroup.visible = selected;
-        this.cockpit.group.visible = !selected;
-
+        this.updateBikeVisibility();
         this.updatePlayerBikeTransform();
       },
       undefined,
@@ -335,7 +426,10 @@ export class GameEngine {
     if (
       !this.playerBikeModel ||
       this.currentBike.id !== 'bullet-350'
-    ) return;
+    ) {
+      this.updateBikeVisibility();
+      return;
+    }
 
     const roadDistance = -this.playerZ;
     const roadSample = this.scenery.roadPath.sample(roadDistance);
@@ -357,8 +451,7 @@ export class GameEngine {
       'YXZ'
     );
 
-    this.playerBikeGroup.visible = true;
-    this.cockpit.group.visible = false;
+    this.updateBikeVisibility();
   }
 
   public setMotorcycle(bike: MotorcycleConfig) {
@@ -813,25 +906,20 @@ export class GameEngine {
 
     const time = this.clock.getElapsedTime();
 
-    if (
-      this.currentBike.id !== 'bullet-350' ||
-      !this.playerBikeModel
-    ) {
-      this.cockpit.updatePhysics(
-        steerDir,
-        this.inputs.brake,
-        this.throttleIntensity,
-        this.speedKmh,
-        time
-      );
+    this.cockpit.updatePhysics(
+      steerDir,
+      this.inputs.brake,
+      this.throttleIntensity,
+      this.speedKmh,
+      time
+    );
 
-      this.cockpit.updateDash(
-        this.speedKmh,
-        this.rpmNorm,
-        this.gear,
-        this.distanceMeters
-      );
-    }
+    this.cockpit.updateDash(
+      this.speedKmh,
+      this.rpmNorm,
+      this.gear,
+      this.distanceMeters
+    );
 
     this.scenery.update(this.playerZ);
 
@@ -982,6 +1070,8 @@ export class GameEngine {
     }
 
     this.camera.updateProjectionMatrix();
+
+    this.applyRenderResolution();
     this.renderer.setSize(width, height);
   };
 
@@ -989,6 +1079,10 @@ export class GameEngine {
 
   public destroy() {
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener(
+      GRAPHICS_EVENT,
+      this.onGraphicsModeChange
+    );
 
     if (this.animFrameId) {
       cancelAnimationFrame(this.animFrameId);
