@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import {
   Volume2, VolumeX, Play, Gauge, Shield, Zap, Sparkles,
@@ -43,6 +44,8 @@ const DEFAULT_LAYOUT: Record<LayoutKey, LayoutItem> = {
 
 const STORAGE_KEY = 'moto_rider_garage_layout_v3';
 const SONG_CONTROL_STORAGE_KEY = 'moto_rider_song_control_visible';
+const SMOOTH_MODE_STORAGE_KEY = 'moto_rider_smooth_mode';
+const GRAPHICS_EVENT = 'moto-rider-graphics-change';
 
 export const StartScreen: React.FC<StartScreenProps> = ({
   onStartGame,
@@ -61,7 +64,14 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [layoutSettingsOpen, setLayoutSettingsOpen] = useState(false);
 
-  // Music Control visibility is stored separately from garage layout.
+  const [smoothMode, setSmoothMode] = useState(() => {
+    try {
+      return localStorage.getItem(SMOOTH_MODE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const [songControlVisible, setSongControlVisible] = useState(() => {
     try {
       return localStorage.getItem(SONG_CONTROL_STORAGE_KEY) !== 'false';
@@ -104,7 +114,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
     } catch {
-      // Ignore storage errors (for example, private browsing restrictions).
+      // Ignore storage errors.
     }
   }, [layout]);
 
@@ -117,8 +127,27 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     } catch {
       // Ignore storage errors.
     }
+
     onSongControlVisibilityChange?.(songControlVisible);
   }, [songControlVisible, onSongControlVisibilityChange]);
+
+  // Save Smooth Mode and notify the running GameEngine.
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SMOOTH_MODE_STORAGE_KEY,
+        String(smoothMode)
+      );
+    } catch {
+      // Ignore storage errors.
+    }
+
+    window.dispatchEvent(
+      new CustomEvent(GRAPHICS_EVENT, {
+        detail: { smoothMode },
+      })
+    );
+  }, [smoothMode]);
 
   const updateLayout = (
     key: LayoutKey,
@@ -141,13 +170,18 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     const next =
       (currentIndex - 1 + MOTORCYCLE_REGISTRY.length) %
       MOTORCYCLE_REGISTRY.length;
+
     const bike = MOTORCYCLE_REGISTRY[next];
+
     if (bike) selectBike(bike);
   };
 
   const handleNextBike = () => {
-    const next = (currentIndex + 1) % MOTORCYCLE_REGISTRY.length;
+    const next =
+      (currentIndex + 1) % MOTORCYCLE_REGISTRY.length;
+
     const bike = MOTORCYCLE_REGISTRY[next];
+
     if (bike) selectBike(bike);
   };
 
@@ -157,11 +191,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     sounds.init();
     sounds.resume();
     sounds.setProfile(selectedBike.sound);
+
     setIsPlayingAudioPreview(true);
     sounds.updateEngine(35, 0.65, true, false);
 
     window.setTimeout(() => {
       sounds.updateEngine(0, 0.25, false, false);
+
       window.setTimeout(() => {
         sounds.stopAll();
         setIsPlayingAudioPreview(false);
@@ -294,6 +330,23 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           border-radius: 8px;
           padding: 5px;
           color: #e4e4e7;
+        }
+        .garage-smooth-toggle {
+          min-width: 82px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          font-size: 12px;
+          font-weight: 700;
+        }
+        .garage-smooth-toggle.active {
+          color: #34d399;
+          border-color: rgba(52, 211, 153, .5);
+          background: rgba(6, 78, 59, .25);
+        }
+        .garage-smooth-toggle.inactive {
+          color: #a1a1aa;
         }
         @media (orientation: landscape) and (min-width: 600px) {
           .garage-screen {
@@ -488,6 +541,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             <div className="garage-bike-list scrollbar-none">
               {MOTORCYCLE_REGISTRY.map((bike) => {
                 const active = bike.id === selectedBike.id;
+
                 return (
                   <button
                     key={bike.id}
@@ -520,6 +574,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             style={itemStyle('viewer')}
           >
             <MotorcycleViewer3D bike={selectedBike} />
+
             <div className="absolute top-3 left-3 px-2.5 py-1 rounded bg-black/70 border border-zinc-700 text-[11px] font-mono-num font-bold text-cyan-300">
               {selectedBike.badge}
             </div>
@@ -541,7 +596,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                       : 'text-cyan-400'
                   }`}
                 />
-                <span>{isPlayingAudioPreview ? 'REV SOUND...' : 'TEST EXHAUST'}</span>
+                <span>
+                  {isPlayingAudioPreview ? 'REV SOUND...' : 'TEST EXHAUST'}
+                </span>
               </button>
             )}
           </div>
@@ -577,7 +634,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <div className="garage-stat-bar w-full bg-zinc-800 h-1.5 rounded-full overflow-hidden">
                   <div
                     className="bg-cyan-400 h-full rounded-full"
-                    style={{ width: `${Math.min(100, (selectedBike.topSpeedKmh / 160) * 100)}%` }}
+                    style={{
+                      width: `${Math.min(100, (selectedBike.topSpeedKmh / 160) * 100)}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -594,7 +653,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <div className="garage-stat-bar w-full bg-zinc-800 h-1.5 rounded-full overflow-hidden">
                   <div
                     className="bg-amber-400 h-full rounded-full"
-                    style={{ width: `${Math.min(100, selectedBike.accelerationScore * 10)}%` }}
+                    style={{
+                      width: `${Math.min(100, selectedBike.accelerationScore * 10)}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -611,7 +672,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <div className="garage-stat-bar w-full bg-zinc-800 h-1.5 rounded-full overflow-hidden">
                   <div
                     className="bg-emerald-400 h-full rounded-full"
-                    style={{ width: `${Math.min(100, selectedBike.handlingScore * 10)}%` }}
+                    style={{
+                      width: `${Math.min(100, selectedBike.handlingScore * 10)}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -628,7 +691,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <div className="garage-stat-bar w-full bg-zinc-800 h-1.5 rounded-full overflow-hidden">
                   <div
                     className="bg-rose-400 h-full rounded-full"
-                    style={{ width: `${Math.min(100, selectedBike.brakingScore * 10)}%` }}
+                    style={{
+                      width: `${Math.min(100, selectedBike.brakingScore * 10)}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -728,7 +793,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         <div
           className="garage-settings-panel"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSettingsOpen(false);
+            if (e.target === e.currentTarget) {
+              setSettingsOpen(false);
+            }
           }}
         >
           <div className="garage-settings-card">
@@ -739,9 +806,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   Garage Settings
                 </h2>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Manage music control and garage layout
+                  Performance, music control and garage layout
                 </p>
               </div>
+
               <button
                 onClick={() => setSettingsOpen(false)}
                 className="p-2 rounded-lg bg-zinc-800 text-zinc-300"
@@ -756,11 +824,52 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 onClick={resetLayout}
                 className="text-xs text-amber-300 flex items-center gap-1"
               >
-                <RotateCcw className="w-3.5 h-3.5" /> Reset layout
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset layout
               </button>
             </div>
 
-            {/* Music Control is an independent Garage Settings option. */}
+            {/* Smooth Mode */}
+            <div className="garage-setting-row">
+              <div>
+                <div className="text-sm text-zinc-200 flex items-center gap-2">
+                  <Gauge className="w-4 h-4 text-cyan-400" />
+                  Smooth Mode
+                </div>
+                <div className="text-[10px] text-zinc-500 mt-1">
+                  Lower internal resolution, disable shadows and hide player bike model during gameplay
+                </div>
+                <div className="text-[10px] mt-1">
+                  {smoothMode
+                    ? <span className="text-emerald-400">Performance graphics enabled</span>
+                    : <span className="text-zinc-500">Full graphics enabled</span>}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSmoothMode((value) => !value)}
+                className={`garage-smooth-toggle ${
+                  smoothMode ? 'active' : 'inactive'
+                }`}
+                aria-label={smoothMode ? 'Turn Smooth Mode off' : 'Turn Smooth Mode on'}
+                aria-pressed={smoothMode}
+              >
+                {smoothMode ? (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    ON
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-4 h-4" />
+                    OFF
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Music Control */}
             <div className="garage-setting-row">
               <div>
                 <div className="text-sm text-zinc-200">Music Control</div>
@@ -768,11 +877,16 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   Show or hide music control
                 </div>
               </div>
+
               <button
                 type="button"
                 onClick={() => setSongControlVisible((visible) => !visible)}
                 className="col-span-2 justify-self-end flex items-center gap-1 text-xs"
-                aria-label={songControlVisible ? 'Hide Music Control' : 'Show Music Control'}
+                aria-label={
+                  songControlVisible
+                    ? 'Hide Music Control'
+                    : 'Show Music Control'
+                }
               >
                 {songControlVisible ? (
                   <>
@@ -788,7 +902,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </button>
             </div>
 
-            {/* Main button: all layout controls are inside this expandable section. */}
+            {/* Layout Settings */}
             <button
               type="button"
               onClick={() => setLayoutSettingsOpen((open) => !open)}
@@ -799,6 +913,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <Settings className="w-5 h-5 text-cyan-400" />
                 Layout Settings
               </span>
+
               {layoutSettingsOpen
                 ? <Minus className="w-5 h-5" />
                 : <Plus className="w-5 h-5" />}
@@ -848,10 +963,14 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        updateLayout(key, { visible: !layout[key].visible })
+                        updateLayout(key, {
+                          visible: !layout[key].visible,
+                        })
                       }
                       className="col-span-3 justify-self-end flex items-center gap-1 text-xs"
-                      aria-label={`${layout[key].visible ? 'Hide' : 'Show'} ${label}`}
+                      aria-label={`${
+                        layout[key].visible ? 'Hide' : 'Show'
+                      } ${label}`}
                     >
                       {layout[key].visible ? (
                         <>
