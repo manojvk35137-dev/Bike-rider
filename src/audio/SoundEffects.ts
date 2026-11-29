@@ -30,7 +30,6 @@ class SoundController {
   private hornOsc1: OscillatorNode | null = null;
   private hornOsc2: OscillatorNode | null = null;
 
-  // Recorded engine audio
   private recordedEngineBuffer: AudioBuffer | null = null;
   private recordedEngineSource: AudioBufferSourceNode | null = null;
   private recordedEngineGain: GainNode | null = null;
@@ -215,7 +214,6 @@ class SoundController {
     }
   }
 
-  // Procedural engine fallback for other motorcycles
   private setupEngine() {
     if (!this.ctx || !this.engineMasterGain) return;
 
@@ -249,7 +247,6 @@ class SoundController {
     this.gearWhineOsc.connect(this.gearWhineGain);
     this.gearWhineGain.connect(this.engineGain);
 
-    // Mechanical engine noise
     const noiseSize = this.ctx.sampleRate * 1.5;
     const noiseBuffer = this.ctx.createBuffer(
       1,
@@ -295,7 +292,6 @@ class SoundController {
     mechanicalSource.start(t);
   }
 
-  // Recorded engine sound for Bullet 350, Bullet 500 and Classic 350
   private setupRecordedEngine() {
     if (!this.ctx || !this.engineMasterGain) return;
 
@@ -350,7 +346,6 @@ class SoundController {
 
     source.buffer = this.recordedEngineBuffer;
     source.loop = true;
-
     source.playbackRate.value = 0.85;
 
     source.connect(this.recordedEngineGain);
@@ -474,7 +469,7 @@ class SoundController {
 
     const useRecorded = this.isRecordedBike();
 
-    // Recorded engine playback and RPM pitch control
+    // Boosted recorded engine sound
     if (useRecorded && this.recordedEngineGain) {
       const targetRate = Math.max(
         0.75,
@@ -484,8 +479,10 @@ class SoundController {
         )
       );
 
-      const targetVolume =
-        0.30 + rpm * 0.22 + (isThrottle ? 0.10 : 0);
+      const targetVolume = Math.min(
+        0.85,
+        0.55 + rpm * 0.22 + (isThrottle ? 0.15 : 0)
+      );
 
       this.recordedEngineSource?.playbackRate.setTargetAtTime(
         targetRate,
@@ -506,7 +503,6 @@ class SoundController {
       );
     }
 
-    // Procedural engine runs only on the other motorcycles
     const targetPulseFreq =
       p.idlePulseFreq +
       (p.maxPulseFreq - p.idlePulseFreq) *
@@ -602,7 +598,6 @@ class SoundController {
 
     this.lastThrottleState = isThrottle;
 
-    // Wind
     if (this.windGain && this.windFilter) {
       const speedRatio = Math.min(speedKmh / 160, 1);
       const windVolume =
@@ -623,7 +618,6 @@ class SoundController {
       );
     }
 
-    // Brake sound
     if (this.brakeGain) {
       const shouldSqueal = isBraking && speedKmh > 20;
 
