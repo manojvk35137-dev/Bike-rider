@@ -127,6 +127,16 @@ class SoundController {
         0.05
       );
     }
+
+    if (this.ctx && this.recordedEngineGain) {
+      const useRecorded = this.isRecordedBike();
+
+      this.recordedEngineGain.gain.setTargetAtTime(
+        useRecorded ? 0.55 : 0,
+        this.ctx.currentTime,
+        0.22
+      );
+    }
   }
 
   public getProfile(): SoundProfile {
@@ -469,7 +479,7 @@ class SoundController {
 
     const useRecorded = this.isRecordedBike();
 
-    // Boosted recorded engine sound
+    // Smooth recorded engine RPM and volume response
     if (useRecorded && this.recordedEngineGain) {
       const targetRate = Math.max(
         0.75,
@@ -487,19 +497,19 @@ class SoundController {
       this.recordedEngineSource?.playbackRate.setTargetAtTime(
         targetRate,
         t,
-        0.08
+        0.18
       );
 
       this.recordedEngineGain.gain.setTargetAtTime(
         targetVolume,
         t,
-        0.08
+        0.18
       );
     } else if (this.recordedEngineGain) {
       this.recordedEngineGain.gain.setTargetAtTime(
         0,
         t,
-        0.06
+        0.22
       );
     }
 
@@ -600,6 +610,7 @@ class SoundController {
 
     if (this.windGain && this.windFilter) {
       const speedRatio = Math.min(speedKmh / 160, 1);
+
       const windVolume =
         speedRatio > 0.12
           ? Math.pow(speedRatio, 1.6) * 0.42
