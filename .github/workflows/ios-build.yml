@@ -31,7 +31,9 @@ jobs:
 
       - name: Create iOS project
         run: |
-          npx cap add ios || test -f ios/App/Podfile
+          if [ ! -f ios/App/Podfile ]; then
+            npx cap add ios
+          fi
 
       - name: Set iOS Deployment Target
         run: |
@@ -45,12 +47,16 @@ jobs:
       - name: Install iOS Pods
         run: |
           cd ios/App
-          pod install
+          pod install --repo-update
+
+      - name: Verify Workspace
+        run: |
+          test -f ios/App/App.xcworkspace/contents.xcworkspacedata
 
       - name: Build iOS app
         run: |
           xcodebuild \
-            -project ios/App/App.xcodeproj \
+            -workspace ios/App/App.xcworkspace \
             -scheme App \
             -configuration Debug \
             -sdk iphonesimulator \
