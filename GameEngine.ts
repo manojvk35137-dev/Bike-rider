@@ -9,6 +9,7 @@ import { SceneryManager } from './Scenery';
 import { MOTORCYCLE_REGISTRY, MotorcycleConfig } from './motorcycles';
 import { TrafficManager } from './TrafficManager';
 import { createSkyDomeTexture } from './textures';
+import { OpenWorld } from './OpenWorld';
 
 const SMOOTH_MODE_KEY = 'moto_rider_smooth_mode';
 const GRAPHICS_EVENT = 'moto-rider-graphics-change';
@@ -51,6 +52,9 @@ export class GameEngine {
   public cockpit: CockpitModel;
   public scenery: SceneryManager;
   public traffic: TrafficManager;
+
+  private openWorld: OpenWorld | null = null;
+  public isOpenWorld = false;
 
   private playerBikeGroup = new THREE.Group();
   private playerBikeModel: THREE.Group | null = null;
@@ -295,7 +299,6 @@ export class GameEngine {
     if (this.isSoftwareGl) {
       pixelRatio = 1;
     } else if (this.smoothMode) {
-      // Reduced internal resolution for performance.
       pixelRatio = Math.min(deviceRatio, 0.55);
     } else {
       pixelRatio = Math.min(
@@ -325,7 +328,6 @@ export class GameEngine {
     }
 
     this.smoothMode = enabled;
-
     this.applyRenderResolution();
 
     this.renderer.shadowMap.enabled =
@@ -359,7 +361,6 @@ export class GameEngine {
     }
   }
 
-  /** Load Bullet 350 GLB model. */
   private ensurePlayerBikeLoaded() {
     if (this.currentBike.id !== 'bullet-350') {
       this.playerBikeGroup.visible = false;
@@ -421,8 +422,31 @@ export class GameEngine {
     );
   }
 
-  /** Keep the bike on the road. */
   private updatePlayerBikeTransform() {
+    if (this.isOpenWorld && this.openWorld) {
+      const groundY = this.openWorld.getHeightAt(
+        this.playerX,
+        this.playerZ
+      );
+
+      this.playerBikeGroup.position.set(
+        this.playerX,
+        groundY,
+        this.playerZ
+      );
+
+      this.playerBikeGroup.rotation.order = 'YXZ';
+      this.playerBikeGroup.rotation.set(
+        0,
+        0,
+        this.currentLean,
+        'YXZ'
+      );
+
+      this.updateBikeVisibility();
+      return;
+    }
+
     if (
       !this.playerBikeModel ||
       this.currentBike.id !== 'bullet-350'
@@ -493,10 +517,7 @@ export class GameEngine {
     group.add(seat);
 
     const wheelGeo = new THREE.CylinderGeometry(
-      0.29,
-      0.29,
-      0.13,
-      20
+      0.29, 0.29, 0.13, 20
     );
 
     for (const z of [-0.43, 0.48]) {
@@ -623,6 +644,10 @@ export class GameEngine {
   }
 
   public startGame(mode: GameMode = 'one-way') {
+    this.openWorld?.dispose();
+    this.openWorld = null;
+    this.isOpenWorld = false;
+
     this.mode = mode;
     this.isGameOver = false;
     this.isCrashing = false;
@@ -687,6 +712,72 @@ export class GameEngine {
     }
   }
 
+  public startOpenWorld() {
+    this.openWorld?.dispose();
+
+    this.openWorld = new OpenWorld(this.scene);
+    this.isOpenWorld = true;
+
+    this.isGameOver = false;
+    this.isCrashing = false;
+    this.isPaused = false;
+
+    this.crashTimer = 0;
+    this.crashAngularVel.set(0, 0, 0);
+
+    this.playerX = 0;
+    this.playerZ = 0;
+
+    this.speedKmh = 0;
+    this.targetSpeedKmh = 0;
+
+    this.distanceMeters = 0;
+    this.score = 0;
+    this.closeCallsCount = 0;
+    this.comboStreak = 0;
+    this.maxSpeedReached = 0;
+
+    this.timeLeft = 9999;
+
+    this.gear = 1;
+    this.rpmNorm = 0.2;
+
+    this.currentLean = 0;
+    this.targetLean = 0;
+
+    this.throttleIntensity = 0;
+    this.brakeIntensity = 0;
+
+    this.inputs.boost = false;
+
+    this.camera.position.set(
+      0,
+      this.openWorld.getHeightAt(0, 0) +
+        GAME_CONSTANTS.CAMERA_HEIGHT,
+      5
+    );
+
+    this.camera.rotation.set(
+      GAME_CONSTANTS.CAMERA_BASE_PITCH,
+      0,
+      0
+    );
+
+    this.updatePlayerBikeTransform();
+    this.updateCameraPerspective();
+
+    this.skyDome.position.copy(this.camera.position);
+
+    this.clearRemotePlayers();
+
+    this.isRunning = true;
+    this.clock.start();
+
+    if (!this.animFrameId) {
+      this.tick();
+    }
+  }
+
   public pauseGame() {
     this.isPaused = true;
     sounds.stopAll();
@@ -698,7 +789,7 @@ export class GameEngine {
   }
 
   private handleCrash() {
-    if (this.isCrashing || this.isGameOver) return;
+    if (this.isOpenWorld || this.isCrashing || this.isGameOver) return;
 
     this.isCrashing = true;
     this.crashTimer = 0;
@@ -745,6 +836,8 @@ export class GameEngine {
     if (this.isRunning && !this.isPaused) {
       if (this.isCrashing) {
         this.updateCrash(delta);
+      } else if (this.isOpenWorld) {
+        this.updateOpenWorldGameplay(delta);
       } else {
         this.updateGameplay(delta);
       }
@@ -754,6 +847,187 @@ export class GameEngine {
 
     this.renderer.render(this.scene, this.camera);
   };
+
+  private updateOpenWorldGameplay(delta: number) {
+    if (!this.openWorld) return;
+
+    const bike = this.currentBike;
+
+    let steerDir = 0;
+
+    if (this.inputs.steerLeft) steerDir--;
+    if (this.inputs.steerRight) steerDir++;
+
+    const currentSpeed = Math.max(
+      0,
+      Number.isFinite(this.speedKmh) ? this.speedKmh : 0
+    );
+
+    const topSpeed = Math.max(1, bike.topSpeedKmh);
+
+    this.throttleIntensity = THREE.MathUtils.damp(
+      this.throttleIntensity,
+      this.inputs.throttle ? 1 : 0,
+      4.2,
+      delta
+    );
+
+    this.brakeIntensity = THREE.MathUtils.damp(
+      this.brakeIntensity,
+      this.inputs.brake ? 1 : 0,
+      7,
+      delta
+    );
+
+    if (this.brakeIntensity > 0.05) {
+      this.speedKmh = Math.max(
+        0,
+        currentSpeed -
+          bike.brakeRate * this.brakeIntensity * delta
+      );
+    } else if (this.throttleIntensity > 0.02) {
+      const normalized = Math.min(1, currentSpeed / topSpeed);
+
+      const power = Math.max(
+        0.24,
+        1 - Math.pow(normalized, 1.35)
+      );
+
+      this.speedKmh = Math.min(
+        topSpeed,
+        currentSpeed +
+          bike.accelRate * 1.3 *
+          this.throttleIntensity * power * delta
+      );
+    } else {
+      this.speedKmh = Math.max(
+        0,
+        currentSpeed -
+          (0.25 + currentSpeed / 100 * 0.35) * delta
+      );
+    }
+
+    if (!Number.isFinite(this.speedKmh)) {
+      this.speedKmh = 0;
+    }
+
+    this.targetLean = -steerDir * GAME_CONSTANTS.MAX_LEAN_ANGLE;
+
+    this.currentLean = THREE.MathUtils.damp(
+      this.currentLean,
+      this.targetLean,
+      7,
+      delta
+    );
+
+    const speedRatio = Math.max(
+      0.2,
+      Math.min(1, this.speedKmh / topSpeed)
+    );
+
+    const turnSpeed = bike.steerRate * speedRatio;
+
+    this.playerX += steerDir * turnSpeed * delta;
+
+    const speedMs = this.speedKmh / 3.6;
+
+    // Open world forward and reverse movement.
+    const direction = this.inputs.brake && this.speedKmh < 1 ? 1 : -1;
+
+    this.playerZ += direction * speedMs * delta;
+
+    // Keep the player inside the generated terrain.
+    this.playerX = THREE.MathUtils.clamp(
+      this.playerX,
+      -550,
+      550
+    );
+
+    this.playerZ = THREE.MathUtils.clamp(
+      this.playerZ,
+      -550,
+      550
+    );
+
+    this.distanceMeters += speedMs * delta;
+
+    this.maxSpeedReached = Math.max(
+      this.maxSpeedReached,
+      Math.round(this.speedKmh)
+    );
+
+    this.updateGears();
+
+    const groundY = this.openWorld.getHeightAt(
+      this.playerX,
+      this.playerZ
+    );
+
+    const cameraDistance = 5.5;
+    const cameraHeight = 3.2;
+
+    const cameraX =
+      this.playerX - steerDir * 0.7;
+
+    const cameraZ =
+      this.playerZ + cameraDistance;
+
+    const cameraGroundY = this.openWorld.getHeightAt(
+      cameraX,
+      cameraZ
+    );
+
+    this.camera.position.set(
+      cameraX,
+      cameraGroundY + cameraHeight,
+      cameraZ
+    );
+
+    const pitch =
+      GAME_CONSTANTS.CAMERA_BASE_PITCH +
+      (this.inputs.throttle ? -0.012 : 0) +
+      (this.inputs.brake ? 0.018 : 0);
+
+    this.camera.rotation.set(
+      pitch,
+      steerDir * 0.12,
+      this.currentLean * 0.45
+    );
+
+    this.updatePlayerBikeTransform();
+
+    this.skyDome.position.copy(this.camera.position);
+
+    const time = this.clock.getElapsedTime();
+
+    this.cockpit.updatePhysics(
+      steerDir,
+      this.inputs.brake,
+      this.throttleIntensity,
+      this.speedKmh,
+      time
+    );
+
+    this.cockpit.updateDash(
+      this.speedKmh,
+      this.rpmNorm,
+      this.gear,
+      this.distanceMeters
+    );
+
+    sounds.updateEngine(
+      this.speedKmh,
+      this.rpmNorm,
+      this.inputs.throttle,
+      this.inputs.brake
+    );
+
+    sounds.setHorn(this.inputs.horn);
+
+    if (this.onStatsUpdate && Math.floor(time * 30) % 2 === 0) {
+      this.onStatsUpdate(this.getStatsSnapshot());
+    }
+  }
 
   private updateGameplay(delta: number) {
     const bike = this.currentBike;
@@ -1093,6 +1367,10 @@ export class GameEngine {
     this.clearRemotePlayers();
 
     sounds.stopAll();
+
+    this.openWorld?.dispose();
+    this.openWorld = null;
+
     this.scenery.dispose();
 
     this.scene.remove(this.playerBikeGroup);
