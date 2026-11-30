@@ -1,3 +1,4 @@
+
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { sounds } from './SoundEffects';
@@ -173,7 +174,6 @@ export default function App() {
 
   const [showIntro, setShowIntro] = useState(true);
 
-  // Song Control visibility is restored from Garage Settings.
   const [showSongControl, setShowSongControl] = useState(
     getSavedSongControlVisibility
   );
@@ -1206,6 +1206,23 @@ export default function App() {
     []
   );
 
+  // OPEN WORLD: start the existing GameEngine open-world mode.
+  const handleOpenWorld = useCallback(() => {
+    setCurrentMode('one-way');
+    setIsNewHigh(false);
+    setIsGameOver(false);
+    setIsPaused(false);
+    setShowMultiplayer(false);
+    setShowFriends(false);
+    setGameStarted(true);
+
+    sounds.init();
+    sounds.resume();
+
+    engineRef.current?.setMotorcycle(selectedBike);
+    engineRef.current?.startOpenWorld();
+  }, [selectedBike]);
+
   const handlePause = useCallback(() => {
     const engine = engineRef.current;
 
@@ -1299,7 +1316,6 @@ export default function App() {
         }}
       />
 
-      {/* Song Control panel: hiding this does not stop audio playback. */}
       {!showIntro && showSongControl && (
         <div
           ref={musicPanelRef}
@@ -1411,6 +1427,7 @@ export default function App() {
         <>
           <StartScreen
             onStartGame={handleStartGame}
+            onOpenWorld={handleOpenWorld}
             highScore={highScore}
             isMuted={isMuted}
             onToggleMute={handleToggleMute}
