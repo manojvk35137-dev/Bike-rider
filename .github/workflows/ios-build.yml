@@ -32,7 +32,19 @@ jobs:
         run: npm run build
 
       - name: Create iOS project
-        run: npx cap add ios
+        run: |
+          npx cap add ios || test -f ios/App/Podfile
+
+      - name: Set iOS Deployment Target
+        run: |
+          ruby -e 'p="ios/App/Podfile"; s=File.read(p); if s.match?(/^platform :ios/); s.sub!(/^platform :ios.*$/, "platform :ios, '\''15.0'\''"); else; s="platform :ios, '\''15.0'\''\n"+s; end; File.write(p,s)'
+
+          perl -pi -e 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/App/App.xcodeproj/project.pbxproj
+
+      - name: Install iOS Pods
+        run: |
+          cd ios/App
+          pod install
 
       - name: Sync game into iOS
         run: npx cap sync ios
