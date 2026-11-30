@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Volume2, VolumeX, Play, Gauge, Shield, Zap, Sparkles,
   ChevronLeft, ChevronRight, Info, Settings, X, RotateCcw,
-  Eye, EyeOff, Minus, Plus, Users, Radio
+  Eye, EyeOff, Minus, Plus, Users, Radio, Globe
 } from 'lucide-react';
 
 import { GameMode } from './constants';
@@ -13,6 +13,7 @@ import { sounds } from './src/audio/SoundEffects';
 
 interface StartScreenProps {
   onStartGame: (mode: GameMode, bike: MotorcycleConfig) => void;
+  onOpenWorld?: () => void;
   highScore: number;
   isMuted: boolean;
   onToggleMute: () => void;
@@ -49,6 +50,7 @@ const GRAPHICS_EVENT = 'moto-rider-graphics-change';
 
 export const StartScreen: React.FC<StartScreenProps> = ({
   onStartGame,
+  onOpenWorld,
   highScore,
   isMuted,
   onToggleMute,
@@ -131,7 +133,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     onSongControlVisibilityChange?.(songControlVisible);
   }, [songControlVisible, onSongControlVisibilityChange]);
 
-  // Save Smooth Mode and notify the running GameEngine.
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -209,6 +210,12 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     sounds.init();
     sounds.resume();
     onStartGame(mode, selectedBike);
+  };
+
+  const startOpenWorld = () => {
+    sounds.init();
+    sounds.resume();
+    onOpenWorld?.();
   };
 
   const itemStyle = (key: LayoutKey): React.CSSProperties => ({
@@ -774,6 +781,15 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <Radio className="w-4 h-4" /> Multiplayer
               </button>
             )}
+
+            {onOpenWorld && (
+              <button
+                onClick={startOpenWorld}
+                className="px-4 py-2 rounded-lg bg-emerald-500/15 border border-emerald-400/60 text-emerald-300 text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-500/30 transition active:scale-95"
+              >
+                <Globe className="w-4 h-4" /> OPEN WORLD
+              </button>
+            )}
           </div>
 
           {layout.ride.visible && (
@@ -829,7 +845,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </button>
             </div>
 
-            {/* Smooth Mode */}
             <div className="garage-setting-row">
               <div>
                 <div className="text-sm text-zinc-200 flex items-center gap-2">
@@ -869,7 +884,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </button>
             </div>
 
-            {/* Music Control */}
             <div className="garage-setting-row">
               <div>
                 <div className="text-sm text-zinc-200">Music Control</div>
@@ -902,7 +916,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </button>
             </div>
 
-            {/* Layout Settings */}
             <button
               type="button"
               onClick={() => setLayoutSettingsOpen((open) => !open)}
