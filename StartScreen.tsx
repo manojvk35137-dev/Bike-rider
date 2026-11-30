@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import {
   Volume2, VolumeX, Play, Gauge, Shield, Zap, Sparkles,
@@ -304,6 +303,34 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           gap: 4px;
         }
         .garage-ride-button { width: 100%; }
+
+        .garage-open-world-button {
+          position: fixed;
+          right: 14px;
+          bottom: 105px;
+          z-index: 45;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          padding: 11px 16px;
+          border-radius: 12px;
+          border: 1px solid rgba(52, 211, 153, .65);
+          background: rgba(6, 78, 59, .92);
+          color: #6ee7b7;
+          font-size: 12px;
+          font-weight: 800;
+          box-shadow: 0 4px 18px #0008;
+        }
+        .garage-open-world-button:active {
+          transform: scale(.96);
+        }
+        @media (orientation: landscape) {
+          .garage-open-world-button {
+            bottom: 58px;
+            right: 14px;
+          }
+        }
+
         .garage-settings-panel {
           position: fixed;
           z-index: 60;
@@ -355,6 +382,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         .garage-smooth-toggle.inactive {
           color: #a1a1aa;
         }
+
         @media (orientation: landscape) and (min-width: 600px) {
           .garage-screen {
             padding: 7px 12px;
@@ -439,6 +467,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             white-space: nowrap;
           }
         }
+
         @media (orientation: landscape) and (min-width: 600px) and (max-height: 430px) {
           .garage-screen { padding: 5px 9px; }
           .garage-header { height: 36px; min-height: 36px; }
@@ -449,6 +478,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           .garage-mode-button { padding: 6px 7px !important; }
           .garage-ride-button { padding: 7px 12px !important; }
         }
+
         @media (max-width: 420px) {
           .garage-title { font-size: 19px !important; }
           .garage-title span { font-size: 12px !important; }
@@ -609,8 +639,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </button>
             )}
           </div>
-
-          <div
+                    <div
             className="garage-details hud-panel p-4 rounded-2xl flex flex-col justify-between space-y-3"
             style={itemStyle('details')}
           >
@@ -781,15 +810,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <Radio className="w-4 h-4" /> Multiplayer
               </button>
             )}
-
-            {onOpenWorld && (
-              <button
-                onClick={startOpenWorld}
-                className="px-4 py-2 rounded-lg bg-emerald-500/15 border border-emerald-400/60 text-emerald-300 text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-500/30 transition active:scale-95"
-              >
-                <Globe className="w-4 h-4" /> OPEN WORLD
-              </button>
-            )}
           </div>
 
           {layout.ride.visible && (
@@ -803,6 +823,16 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             </button>
           )}
         </div>
+
+        {onOpenWorld && (
+          <button
+            onClick={startOpenWorld}
+            className="garage-open-world-button"
+          >
+            <Globe className="w-4 h-4" />
+            OPEN WORLD
+          </button>
+        )}
       </div>
 
       {settingsOpen && (
