@@ -1,3 +1,4 @@
+
 name: Bike Rider iOS Build
 
 on:
@@ -25,9 +26,6 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Install Capacitor iOS
-        run: npm install @capacitor/ios --legacy-peer-deps
-
       - name: Build web game
         run: npm run build
 
@@ -41,13 +39,13 @@ jobs:
 
           perl -pi -e 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/App/App.xcodeproj/project.pbxproj
 
+      - name: Sync Capacitor iOS
+        run: npx cap sync ios
+
       - name: Install iOS Pods
         run: |
           cd ios/App
           pod install
-
-      - name: Sync game into iOS
-        run: npx cap sync ios
 
       - name: Build iOS app
         run: |
