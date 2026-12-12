@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -24,6 +25,9 @@ export class OpenWorld {
           return;
         }
 
+        // Turn the road so its length faces forward.
+        model.rotation.y = Math.PI / 2;
+
         model.updateMatrixWorld(true);
 
         const bounds = new THREE.Box3().setFromObject(model);
@@ -43,7 +47,7 @@ export class OpenWorld {
         this.scene.add(model);
         this.road = model;
 
-        console.log('3D road loaded successfully');
+        console.log('3D road rotated and loaded successfully');
       },
       undefined,
       (error) => {
