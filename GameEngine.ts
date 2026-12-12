@@ -1,4 +1,3 @@
-
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -56,7 +55,7 @@ export class GameEngine {
   private openWorld: OpenWorld | null = null;
   public isOpenWorld = false;
 
-  // Open World direction. 0 means forward along -Z.
+  // Heading zero means forward along -Z.
   private openWorldHeading = 0;
 
   private playerBikeGroup = new THREE.Group();
@@ -407,7 +406,7 @@ export class GameEngine {
       this.playerBikeGroup.rotation.order = 'YXZ';
       this.playerBikeGroup.rotation.set(
         0,
-        this.openWorldHeading,
+        -this.openWorldHeading,
         this.currentLean,
         'YXZ'
       );
@@ -848,20 +847,18 @@ export class GameEngine {
       this.speedKmh = 0;
     }
 
-    // Smooth steering and lean.
+    // Smooth steering and allow continuous 360-degree turns.
     const speedRatio = THREE.MathUtils.clamp(
       this.speedKmh / topSpeed,
       0.2,
       1
     );
 
-    // Turning angle changes continuously, allowing full 360-degree turns.
     const turnRate = bike.steerRate * 0.12;
 
     this.openWorldHeading +=
-      steerDir * turnRate * speedRatio * delta;
+      -steerDir * turnRate * speedRatio * delta;
 
-    // Keep heading within a stable range.
     this.openWorldHeading = THREE.MathUtils.euclideanModulo(
       this.openWorldHeading + Math.PI,
       Math.PI * 2
@@ -876,22 +873,19 @@ export class GameEngine {
       delta
     );
 
-    // Move in the direction the bike is facing.
+    // Forward direction follows the bike heading.
+    // At heading zero, forward is -Z.
     const speedMs = this.speedKmh / 3.6;
-    const reverseDirection =
-      this.inputs.brake && this.speedKmh < 1 ? 1 : -1;
 
     const forwardX = Math.sin(this.openWorldHeading);
     const forwardZ = -Math.cos(this.openWorldHeading);
 
-    this.playerX += forwardX * speedMs * delta * reverseDirection;
-    this.playerZ += forwardZ * speedMs * delta * reverseDirection;
+    this.playerX += forwardX * speedMs * delta;
+    this.playerZ += forwardZ * speedMs * delta;
 
-    // Keep the existing OpenWorld one-argument update API.
-    this.openWorld.update(this.playerZ);
-
-    // Open World movement is not restricted to a narrow road.
-    // X and Z can continue changing as the player explores.
+    // Update terrain using both player coordinates.
+    // Road remains straight and is recycled only along Z.
+    this.openWorld.update(this.playerX, this.playerZ);
 
     this.distanceMeters += speedMs * delta;
     this.maxSpeedReached = Math.max(
@@ -901,7 +895,7 @@ export class GameEngine {
 
     this.updateGears();
 
-    // Camera follows behind the bike according to its heading.
+    // Camera follows behind the bike.
     const cameraHeight = 3.2;
     const cameraBackOffset = 5.5;
 
@@ -930,7 +924,7 @@ export class GameEngine {
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(
       pitch,
-      this.openWorldHeading,
+      -this.openWorldHeading,
       this.currentLean * 0.45,
       'YXZ'
     );
@@ -1333,4 +1327,4 @@ export class GameEngine {
       this.container.removeChild(this.renderer.domElement);
     }
   }
-}
+  }
