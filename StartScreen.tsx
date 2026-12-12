@@ -67,6 +67,8 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [layoutSettingsOpen, setLayoutSettingsOpen] = useState(false);
 
+  const [showComingSoon, setShowComingSoon] = useState(false);
+
   const [threeDMod, setThreeDMod] = useState(() => {
     try {
       return localStorage.getItem(THREE_D_MOD_STORAGE_KEY) === 'true';
@@ -224,7 +226,19 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     onStartGame(mode, selectedBike);
   };
 
+  // 3D MOD is currently unavailable.
+  // When enabled, show Coming Soon instead of starting Open World.
   const startOpenWorld = () => {
+    if (threeDMod) {
+      setShowComingSoon(true);
+
+      window.setTimeout(() => {
+        setShowComingSoon(false);
+      }, 2500);
+
+      return;
+    }
+
     sounds.init();
     sounds.resume();
     onOpenWorld?.();
@@ -337,6 +351,28 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         .garage-open-world-button:active {
           transform: scale(.96);
         }
+
+        .garage-coming-soon {
+          position: fixed;
+          inset: 0;
+          z-index: 100;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 16px;
+          background: rgba(0, 0, 0, .72);
+          backdrop-filter: blur(5px);
+        }
+        .garage-coming-soon-card {
+          width: min(320px, 100%);
+          padding: 25px;
+          text-align: center;
+          border-radius: 18px;
+          border: 1px solid rgba(34, 211, 238, .65);
+          background: #09090b;
+          box-shadow: 0 0 35px rgba(6, 182, 212, .2);
+        }
+
         @media (orientation: landscape) {
           .garage-open-world-button {
             bottom: 58px;
@@ -842,17 +878,50 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           <button
             onClick={startOpenWorld}
             className="garage-open-world-button"
+            type="button"
           >
             <Globe className="w-4 h-4" />
             OPEN WORLD
-            {threeDMod && (
-              <span className="ml-1 px-2 py-0.5 rounded bg-cyan-400 text-black text-[10px] font-black">
-                3D
-              </span>
-            )}
+            <span className="ml-1 px-2 py-0.5 rounded bg-cyan-400 text-black text-[10px] font-black">
+              3D
+            </span>
           </button>
         )}
       </div>
+
+      {showComingSoon && (
+        <div
+          className="garage-coming-soon"
+          onClick={() => setShowComingSoon(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="3D mode coming soon"
+        >
+          <div className="garage-coming-soon-card">
+            <Globe className="w-10 h-10 text-cyan-400 mx-auto mb-3" />
+
+            <h2 className="text-2xl font-black text-cyan-400 tracking-widest">
+              3D MODE
+            </h2>
+
+            <p className="text-white font-bold mt-2">
+              COMING SOON
+            </p>
+
+            <p className="text-zinc-500 text-xs mt-1">
+              Under Development
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setShowComingSoon(false)}
+              className="mt-5 px-5 py-2 rounded-lg bg-cyan-500 text-black font-bold text-sm"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
 
       {settingsOpen && (
         <div
@@ -972,7 +1041,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   3D MOD
                 </div>
                 <div className="text-[10px] text-zinc-500">
-                  Show or hide the 3D label on Open World
+                  3D mode is under development. Enable to show the 3D badge and Coming Soon message.
                 </div>
               </div>
 
