@@ -23,20 +23,41 @@ jobs:
       - name: Verify road GLB download
         run: |
           set -e
-          if [ ! -f public/models/road.glb ]; then
+          FILE="public/models/road.glb"
+
+          if [ ! -f "$FILE" ]; then
             echo "ERROR: road.glb not found"
             exit 1
           fi
 
-          SIZE=$(stat -c%s public/models/road.glb)
+          SIZE=$(stat -c%s "$FILE")
           echo "Road GLB size: $SIZE bytes"
 
-          if [ "$SIZE" -lt 100000000 ]; then
-            echo "ERROR: Git LFS file was not downloaded correctly"
+          if grep -q '^version https://git-lfs.github.com/spec/v1' "$FILE"; then
+            echo "ERROR: Git LFS pointer found instead of actual model"
             exit 1
           fi
 
-          echo "Road GLB downloaded successfully."
+          python3 - <<'PY'
+          import os
+          import struct
+
+          path = "public/models/road.glb"
+          size = os.path.getsize(path)
+
+          with open(path, "rb") as f:
+              header = f.read(12)
+
+          if len(header) != 12:
+              raise SystemExit("ERROR: GLB header is incomplete")
+
+          magic, version, declared_size = struct.unpack("<4sII", header)
+
+          if magic != b"glTF" or version != 2 or declared_size != size:
+              raise SystemExit("ERROR: Invalid GLB file")
+
+          print("Valid GLB model verified:", size, "bytes")
+          PY
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
