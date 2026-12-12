@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import {
   Volume2, VolumeX, Play, Gauge, Shield, Zap, Sparkles,
@@ -45,6 +46,7 @@ const DEFAULT_LAYOUT: Record<LayoutKey, LayoutItem> = {
 const STORAGE_KEY = 'moto_rider_garage_layout_v3';
 const SONG_CONTROL_STORAGE_KEY = 'moto_rider_song_control_visible';
 const SMOOTH_MODE_STORAGE_KEY = 'moto_rider_smooth_mode';
+const THREE_D_MOD_STORAGE_KEY = 'moto_rider_3d_mod_visible';
 const GRAPHICS_EVENT = 'moto-rider-graphics-change';
 
 export const StartScreen: React.FC<StartScreenProps> = ({
@@ -64,6 +66,14 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   const [isPlayingAudioPreview, setIsPlayingAudioPreview] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [layoutSettingsOpen, setLayoutSettingsOpen] = useState(false);
+
+  const [threeDMod, setThreeDMod] = useState(() => {
+    try {
+      return localStorage.getItem(THREE_D_MOD_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const [smoothMode, setSmoothMode] = useState(() => {
     try {
@@ -134,10 +144,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
   useEffect(() => {
     try {
-      localStorage.setItem(
-        SMOOTH_MODE_STORAGE_KEY,
-        String(smoothMode)
-      );
+      localStorage.setItem(SMOOTH_MODE_STORAGE_KEY, String(smoothMode));
     } catch {
       // Ignore storage errors.
     }
@@ -148,6 +155,14 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       })
     );
   }, [smoothMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(THREE_D_MOD_STORAGE_KEY, String(threeDMod));
+    } catch {
+      // Ignore storage errors.
+    }
+  }, [threeDMod]);
 
   const updateLayout = (
     key: LayoutKey,
@@ -172,7 +187,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       MOTORCYCLE_REGISTRY.length;
 
     const bike = MOTORCYCLE_REGISTRY[next];
-
     if (bike) selectBike(bike);
   };
 
@@ -181,7 +195,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       (currentIndex + 1) % MOTORCYCLE_REGISTRY.length;
 
     const bike = MOTORCYCLE_REGISTRY[next];
-
     if (bike) selectBike(bike);
   };
 
@@ -639,7 +652,8 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </button>
             )}
           </div>
-                    <div
+
+          <div
             className="garage-details hud-panel p-4 rounded-2xl flex flex-col justify-between space-y-3"
             style={itemStyle('details')}
           >
@@ -831,6 +845,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           >
             <Globe className="w-4 h-4" />
             OPEN WORLD
+            {threeDMod && (
+              <span className="ml-1 px-2 py-0.5 rounded bg-cyan-400 text-black text-[10px] font-black">
+                3D
+              </span>
+            )}
           </button>
         )}
       </div>
@@ -941,6 +960,38 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   <>
                     <EyeOff className="w-4 h-4 text-zinc-500" />
                     Hidden
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="garage-setting-row">
+              <div>
+                <div className="text-sm text-zinc-200 flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-cyan-400" />
+                  3D MOD
+                </div>
+                <div className="text-[10px] text-zinc-500">
+                  Show or hide the 3D label on Open World
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setThreeDMod((value) => !value)}
+                className="col-span-2 justify-self-end flex items-center gap-1 text-xs"
+                aria-label={threeDMod ? 'Turn 3D MOD off' : 'Turn 3D MOD on'}
+                aria-pressed={threeDMod}
+              >
+                {threeDMod ? (
+                  <>
+                    <Eye className="w-4 h-4 text-emerald-400" />
+                    ON
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-4 h-4 text-zinc-500" />
+                    OFF
                   </>
                 )}
               </button>
