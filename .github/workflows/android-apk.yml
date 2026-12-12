@@ -17,6 +17,26 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify road GLB download
+        run: |
+          set -e
+          if [ ! -f public/models/road.glb ]; then
+            echo "ERROR: road.glb not found"
+            exit 1
+          fi
+
+          SIZE=$(stat -c%s public/models/road.glb)
+          echo "Road GLB size: $SIZE bytes"
+
+          if [ "$SIZE" -lt 100000000 ]; then
+            echo "ERROR: road.glb is too small. Git LFS pointer may have been downloaded."
+            exit 1
+          fi
+
+          echo "Road GLB downloaded successfully."
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
