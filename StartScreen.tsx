@@ -882,9 +882,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           >
             <Globe className="w-4 h-4" />
             OPEN WORLD
-            <span className="ml-1 px-2 py-0.5 rounded bg-cyan-400 text-black text-[10px] font-black">
-              3D
-            </span>
+            {threeDMod && (
+              <span className="ml-1 px-2 py-0.5 rounded bg-cyan-400 text-black text-[10px] font-black">
+                3D
+              </span>
+            )}
           </button>
         )}
       </div>
