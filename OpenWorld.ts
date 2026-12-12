@@ -1,13 +1,14 @@
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export class OpenWorld {
   private scene: THREE.Scene;
-  private objects: THREE.Object3D[] = [];
-
   private terrain?: THREE.Mesh;
   private trees?: THREE.Group;
   private mountains?: THREE.Group;
+  private road?: THREE.Group;
+  private disposed = false;
 
   private readonly worldSize = 1200;
 
@@ -16,6 +17,7 @@ export class OpenWorld {
     this.createTerrain();
     this.createTrees();
     this.createMountains();
+    this.loadRoad();
   }
 
   private terrainHeight(x: number, z: number): number {
@@ -44,7 +46,6 @@ export class OpenWorld {
     for (let i = 0; i < positions.count; i++) {
       const x = positions.getX(i);
       const z = -positions.getY(i);
-
       positions.setZ(i, this.terrainHeight(x, z));
     }
 
@@ -67,16 +68,13 @@ export class OpenWorld {
 
   private createTrees(): void {
     const group = new THREE.Group();
-
     const count = 260;
 
     const trunkGeometry = new THREE.CylinderGeometry(
       0.18, 0.25, 2.8, 5
     );
 
-    const leafGeometry = new THREE.ConeGeometry(
-      1.5, 4.5, 6
-    );
+    const leafGeometry = new THREE.ConeGeometry(1.5, 4.5, 6);
 
     const trunkMaterial = new THREE.MeshStandardMaterial({
       color: 0x634027,
@@ -101,7 +99,6 @@ export class OpenWorld {
     );
 
     const dummy = new THREE.Object3D();
-
     let seed = 92831;
 
     const random = () => {
@@ -115,36 +112,25 @@ export class OpenWorld {
       const x = (random() - 0.5) * 1050;
       const z = (random() - 0.5) * 1050;
 
-      // Keep the starting area clear.
       if (Math.abs(x) < 28 && Math.abs(z) < 35) {
         continue;
       }
 
       const groundY = this.terrainHeight(x, z);
-
       const scale = 0.75 + random() * 0.65;
 
-      dummy.position.set(
-        x,
-        groundY + 1.4 * scale,
-        z
-      );
+      dummy.position.set(x, groundY + 1.4 * scale, z);
       dummy.scale.setScalar(scale);
       dummy.rotation.y = random() * Math.PI * 2;
       dummy.updateMatrix();
 
       trunks.setMatrixAt(placed, dummy.matrix);
 
-      dummy.position.set(
-        x,
-        groundY + 4.1 * scale,
-        z
-      );
+      dummy.position.set(x, groundY + 4.1 * scale, z);
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
 
       leaves.setMatrixAt(placed, dummy.matrix);
-
       placed++;
     }
 
@@ -189,31 +175,17 @@ export class OpenWorld {
         mountainMaterial
       );
 
-      mountain.position.set(
-        x,
-        size * 0.85,
-        z
-      );
-
+      mountain.position.set(x, size * 0.85, z);
       mountain.rotation.y = x * 0.01;
       mountain.castShadow = false;
       group.add(mountain);
 
       const snow = new THREE.Mesh(
-        new THREE.ConeGeometry(
-          size * 0.38,
-          size * 0.75,
-          7
-        ),
+        new THREE.ConeGeometry(size * 0.38, size * 0.75, 7),
         snowMaterial
       );
 
-      snow.position.set(
-        x,
-        size * 1.72,
-        z
-      );
-
+      snow.position.set(x, size * 1.72, z);
       group.add(snow);
     }
 
@@ -221,11 +193,96 @@ export class OpenWorld {
     this.mountains = group;
   }
 
+  private loadRoad(): void {
+    const loader = new GLTFLoader();
+
+    loader.load(
+      `${import.meta.env.BASE_URL}models/road.glb`,
+
+      (gltf) => {
+        if (this.disposed) {
+          this.disposeModel(gltf.scene);
+          return;
+        }
+
+        const roadModel = gltf.scene;
+
+        roadModel.updateMatrixWorld(true);
+
+        const bounds = new THREE.Box3().setFromObject(roadModel);
+        const center = new THREE.Vector3();
+        const size = new THREE.Vector3();
+
+        bounds.getCenter(center);
+        bounds.getSize(size);
+
+        // Center the model in the Open World.
+        roadModel.position.x -= center.x;
+        roadModel.position.z -= center.z;
+        roadModel.position.y +=
+          this.terrainHeight(0, 0) - bounds.min.y + 0.08;
+
+        roadModel.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+
+        this.scene.add(roadModel);
+        this.road = roadModel;
+
+        console.log('Open World road loaded:', {
+          width: size.x,
+          height: size.y,
+          depth: size.z
+        });
+      },
+
+      undefined,
+
+      (error) => {
+        if (!this.disposed) {
+          console.error('Failed to load Open World road.glb:', error);
+        }
+      }
+    );
+  }
+
+  private disposeModel(root: THREE.Object3D): void {
+    root.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.geometry.dispose();
+
+        const materials = Array.isArray(object.material)
+          ? object.material
+          : [object.material];
+
+        materials.forEach((material) => {
+          for (const value of Object.values(material)) {
+            if (value instanceof THREE.Texture) {
+              value.dispose();
+            }
+          }
+          material.dispose();
+        });
+      }
+    });
+  }
+
   public getHeightAt(x: number, z: number): number {
     return this.terrainHeight(x, z);
   }
 
   public dispose(): void {
+    this.disposed = true;
+
+    if (this.road) {
+      this.scene.remove(this.road);
+      this.disposeModel(this.road);
+      this.road = undefined;
+    }
+
     if (this.terrain) {
       this.scene.remove(this.terrain);
       this.terrain.geometry.dispose();
@@ -235,15 +292,19 @@ export class OpenWorld {
       } else {
         this.terrain.material.dispose();
       }
+
+      this.terrain = undefined;
     }
 
     if (this.trees) {
       this.scene.remove(this.trees);
 
-      this.trees.traverse(object => {
+      this.trees.traverse((object) => {
         if (object instanceof THREE.InstancedMesh) {
           object.geometry.dispose();
+
           const material = object.material;
+
           if (Array.isArray(material)) {
             material.forEach(m => m.dispose());
           } else {
@@ -251,12 +312,14 @@ export class OpenWorld {
           }
         }
       });
+
+      this.trees = undefined;
     }
 
     if (this.mountains) {
       this.scene.remove(this.mountains);
 
-      this.mountains.traverse(object => {
+      this.mountains.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry.dispose();
 
@@ -267,6 +330,8 @@ export class OpenWorld {
           }
         }
       });
+
+      this.mountains = undefined;
     }
   }
 }
