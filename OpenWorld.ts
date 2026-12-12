@@ -21,17 +21,10 @@ export class OpenWorld {
     this.loadRoad();
   }
 
-  /**
-   * Large open terrain for free roaming.
-   * The terrain is intentionally flat in this first version,
-   * so the bike and camera can move freely in every direction.
-   */
   private createTerrain(): void {
     const geometry = new THREE.PlaneGeometry(
       this.TERRAIN_SIZE,
-      this.TERRAIN_SIZE,
-      1,
-      1
+      this.TERRAIN_SIZE
     );
 
     geometry.rotateX(-Math.PI / 2);
@@ -39,10 +32,11 @@ export class OpenWorld {
     const material = new THREE.MeshStandardMaterial({
       color: 0x426b35,
       roughness: 1,
-      metalness: 0,
+      metalness: 0
     });
 
     const ground = new THREE.Mesh(geometry, material);
+
     ground.position.set(0, -0.08, 0);
     ground.receiveShadow = true;
     ground.castShadow = false;
@@ -69,7 +63,9 @@ export class OpenWorld {
         model.updateMatrixWorld(true);
 
         const originalBounds = new THREE.Box3().setFromObject(model);
-        const originalSize = originalBounds.getSize(new THREE.Vector3());
+        const originalSize = originalBounds.getSize(
+          new THREE.Vector3()
+        );
 
         model.rotation.y =
           originalSize.x > originalSize.z ? Math.PI / 2 : 0;
@@ -108,6 +104,7 @@ export class OpenWorld {
 
         for (let i = 0; i < this.SEGMENT_COUNT; i++) {
           const segment = model.clone(true);
+
           segment.position.z = -i * this.roadLength;
 
           this.scene.add(segment);
@@ -118,7 +115,7 @@ export class OpenWorld {
 
         console.log('Open World road ready:', {
           length: this.roadLength,
-          segments: this.SEGMENT_COUNT,
+          segments: this.SEGMENT_COUNT
         });
       },
       undefined,
@@ -130,10 +127,31 @@ export class OpenWorld {
     );
   }
 
-  public update(playerZ: number): void {
+  /**
+   * Recenter the large terrain around the player.
+   * This prevents the player from reaching the plane edge
+   * while exploring in any direction.
+   */
+  public update(playerX: number, playerZ: number): void {
+    if (
+      this.disposed ||
+      !Number.isFinite(playerX) ||
+      !Number.isFinite(playerZ)
+    ) {
+      return;
+    }
+
+    if (this.ground) {
+      this.ground.position.x = playerX;
+      this.ground.position.z = playerZ;
+    }
+
+    this.updateRoad(playerZ);
+  }
+
+  private updateRoad(playerZ: number): void {
     if (
       !this.roadReady ||
-      this.disposed ||
       this.roads.length === 0 ||
       !Number.isFinite(playerZ)
     ) {
@@ -152,10 +170,6 @@ export class OpenWorld {
     }
   }
 
-  /**
-   * Flat terrain height.
-   * Must match the ground mesh height used above.
-   */
   public getHeightAt(_x: number, _z: number): number {
     return 0;
   }
@@ -251,6 +265,7 @@ export class OpenWorld {
       this.ground.geometry.dispose();
 
       const material = this.ground.material;
+
       if (Array.isArray(material)) {
         material.forEach((item) => item.dispose());
       } else {
