@@ -9,6 +9,9 @@ export class OpenWorld {
   private disposed = false;
 
   private roadGroup: THREE.Group | null = null;
+  private roadTiles: THREE.Object3D[] = [];
+  private roadLength = 0;
+
   private use3DMap: boolean;
   private loading = false;
 
@@ -93,24 +96,78 @@ export class OpenWorld {
 
       root.updateMatrixWorld(true);
 
+      this.roadLength = size.z * scale;
+
+      if (
+        !Number.isFinite(this.roadLength) ||
+        this.roadLength <= 0
+      ) {
+        throw new Error('Invalid road length');
+      }
+
       const group = new THREE.Group();
-      group.name = 'OpenWorld3DMap';
-      group.add(root);
+      group.name = 'OpenWorldInfiniteRoad';
+
+      // Create three road segments.
+      // They share the original GLB geometry and materials.
+      this.roadTiles = [];
+
+      for (let i = 0; i < 3; i++) {
+        const tile = root.clone(true);
+        tile.name = `RoadSegment_${i}`;
+
+        group.add(tile);
+        this.roadTiles.push(tile);
+      }
 
       this.scene.add(group);
       this.roadGroup = group;
 
+      this.updateRoadTiles(0);
+
+      // Keep the original map hidden.
       this.scenery.setVisible(false);
 
-      console.log('3D Open World map loaded.');
+      console.log('Infinite 3D Open World road loaded.');
     } catch (error) {
       console.error('3D road.glb loading failed:', error);
 
-      // Keep old scenery hidden.
-      // Do not switch back to the old map.
+      // Keep old scenery hidden in 3D mode.
       this.scenery.setVisible(false);
     } finally {
       this.loading = false;
+    }
+  }
+
+  private updateRoadTiles(playerZ: number): void {
+    if (
+      !this.roadGroup ||
+      this.roadTiles.length !== 3 ||
+      this.roadLength <= 0
+    ) {
+      return;
+    }
+
+    // Player moves in the negative Z direction.
+    const segmentIndex = Math.floor(
+      -playerZ / this.roadLength
+    );
+
+    const centerZ = -segmentIndex * this.roadLength;
+
+    // Keep three connected segments around the player.
+    const positions = [
+      centerZ - this.roadLength,
+      centerZ,
+      centerZ + this.roadLength
+    ];
+
+    for (let i = 0; i < this.roadTiles.length; i++) {
+      this.roadTiles[i].position.set(
+        0,
+        0,
+        positions[i]
+      );
     }
   }
 
@@ -123,9 +180,12 @@ export class OpenWorld {
       return;
     }
 
-    if (!this.use3DMap) {
-      this.scenery.update(playerZ);
+    if (this.use3DMap) {
+      this.updateRoadTiles(playerZ);
+      return;
     }
+
+    this.scenery.update(playerZ);
   }
 
   public getHeightAt(
@@ -160,29 +220,39 @@ export class OpenWorld {
   }
 
   private disposeObject(object: THREE.Object3D): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+
     object.traverse((child) => {
       const mesh = child as THREE.Mesh;
 
       if (!mesh.isMesh) return;
 
-      mesh.geometry?.dispose();
+      if (mesh.geometry) {
+        geometries.add(mesh.geometry);
+      }
 
-      const materials = Array.isArray(mesh.material)
+      const meshMaterials = Array.isArray(mesh.material)
         ? mesh.material
         : [mesh.material];
 
-      for (const material of materials) {
+      for (const material of meshMaterials) {
         if (!material) continue;
+
+        materials.add(material);
 
         for (const value of Object.values(material)) {
           if (value instanceof THREE.Texture) {
-            value.dispose();
+            textures.add(value);
           }
         }
-
-        material.dispose();
       }
     });
+
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+    textures.forEach((texture) => texture.dispose());
   }
 
   public dispose(): void {
@@ -192,8 +262,11 @@ export class OpenWorld {
 
     if (this.roadGroup) {
       this.scene.remove(this.roadGroup);
+
       this.disposeObject(this.roadGroup);
+
       this.roadGroup = null;
+      this.roadTiles = [];
     }
 
     this.scenery.setVisible(true);
