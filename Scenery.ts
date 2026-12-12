@@ -9,16 +9,13 @@ interface ScenicChunk {
   group: THREE.Group;
 }
 
-/**
- * Optimized mountain scenery.
- * Uses InstancedMesh to reduce draw calls while preserving the scenery layout.
- */
 export class SceneryManager {
   public readonly scene: THREE.Scene;
   public readonly roadPath: RoadPath;
   public readonly mountainRoad: MountainRoad;
 
   private chunks = new Map<number, ScenicChunk>();
+  private visible = true;
 
   private readonly chunkLength = GAME_CONSTANTS.SEGMENT_LENGTH;
   private readonly chunksAhead = GAME_CONSTANTS.ACTIVE_SEGMENTS + 2;
@@ -54,32 +51,24 @@ export class SceneryManager {
     this.reset(0);
   }
 
+  public setVisible(visible: boolean): void {
+    this.visible = visible;
+
+    this.mountainRoad.group.visible = visible;
+
+    for (const chunk of this.chunks.values()) {
+      chunk.group.visible = visible;
+    }
+  }
+
   private createSharedAssets(): void {
     this.sharedMaterials.push(
-      new THREE.MeshStandardMaterial({
-        color: 0x66645d,
-        roughness: 0.96,
-      }),
-      new THREE.MeshStandardMaterial({
-        color: 0x454a49,
-        roughness: 1,
-      }),
-      new THREE.MeshStandardMaterial({
-        color: 0x173d2a,
-        roughness: 0.95,
-      }),
-      new THREE.MeshStandardMaterial({
-        color: 0x28583a,
-        roughness: 0.96,
-      }),
-      new THREE.MeshStandardMaterial({
-        color: 0x493322,
-        roughness: 1,
-      }),
-      new THREE.MeshStandardMaterial({
-        color: 0x38563a,
-        roughness: 1,
-      }),
+      new THREE.MeshStandardMaterial({ color: 0x66645d, roughness: 0.96 }),
+      new THREE.MeshStandardMaterial({ color: 0x454a49, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0x173d2a, roughness: 0.95 }),
+      new THREE.MeshStandardMaterial({ color: 0x28583a, roughness: 0.96 }),
+      new THREE.MeshStandardMaterial({ color: 0x493322, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0x38563a, roughness: 1 }),
     );
 
     this.sharedGeometries.push(
@@ -134,6 +123,7 @@ export class SceneryManager {
 
   private buildChunk(index: number): ScenicChunk {
     const group = new THREE.Group();
+    group.visible = this.visible;
 
     const startS = index * this.chunkLength;
 
@@ -154,19 +144,14 @@ export class SceneryManager {
     ] = this.sharedGeometries;
 
     const shelfMatrices: THREE.Matrix4[] = [];
-
     const rockMatrices: THREE.Matrix4[] = [];
     const darkRockMatrices: THREE.Matrix4[] = [];
-
     const pineMatrices: THREE.Matrix4[] = [];
     const pineLightMatrices: THREE.Matrix4[] = [];
-
     const trunkMatrices: THREE.Matrix4[] = [];
     const boulderMatrices: THREE.Matrix4[] = [];
 
-    // Build scenery on both sides of the road.
     for (const side of [-1, 1]) {
-      // Ground shelf.
       const shelfS = startS + this.chunkLength * 0.5;
       const shelfPosition = this.roadPath.toWorld(
         shelfS,
@@ -182,7 +167,6 @@ export class SceneryManager {
         ),
       );
 
-      // Large rocks.
       for (let i = 0; i < 4; i++) {
         const s = startS + 10 + i * 19 + Math.random() * 7;
         const lateral = side * (31 + Math.random() * 34);
@@ -215,7 +199,6 @@ export class SceneryManager {
         }
       }
 
-      // Pine trees.
       for (let i = 0; i < 11; i++) {
         const s = startS + 4 + i * 7 + Math.random() * 4;
         const lateral = side * (13 + Math.random() * 30);
@@ -259,7 +242,6 @@ export class SceneryManager {
         }
       }
 
-      // Small roadside boulders.
       for (let i = 0; i < 8; i++) {
         const s = startS + Math.random() * this.chunkLength;
 
@@ -289,7 +271,6 @@ export class SceneryManager {
       }
     }
 
-    // Each group now uses only a small number of draw calls.
     this.createInstancedMesh(
       boxGeo!,
       grassMat!,
@@ -379,6 +360,7 @@ export class SceneryManager {
     for (let index = first; index <= last; index++) {
       if (!this.chunks.has(index)) {
         const chunk = this.buildChunk(index);
+        chunk.group.visible = this.visible;
 
         this.chunks.set(index, chunk);
         this.scene.add(chunk.group);
@@ -409,7 +391,6 @@ export class SceneryManager {
     }
 
     this.chunks.clear();
-
     this.mountainRoad.dispose();
 
     this.sharedGeometries.forEach((geometry) => geometry.dispose());
