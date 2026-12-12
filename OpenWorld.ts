@@ -14,7 +14,7 @@ export class OpenWorld {
 
   constructor(
     scenery: SceneryManager,
-    enable3DMap: boolean = false,
+    enable3DMap: boolean,
     scene: THREE.Scene
   ) {
     this.scenery = scenery;
@@ -22,8 +22,6 @@ export class OpenWorld {
     this.use3DMap = enable3DMap;
 
     this.scenery.reset(0);
-
-    // 3D mode: hide old scenery immediately.
     this.scenery.setVisible(!enable3DMap);
 
     if (this.use3DMap) {
@@ -102,17 +100,15 @@ export class OpenWorld {
       this.scene.add(group);
       this.roadGroup = group;
 
-      // Keep old scenery hidden.
       this.scenery.setVisible(false);
 
       console.log('3D Open World map loaded.');
     } catch (error) {
       console.error('3D road.glb loading failed:', error);
 
-      this.use3DMap = false;
+      // Keep old scenery hidden.
+      // Do not switch back to the old map.
       this.scenery.setVisible(false);
-
-      // Do not show old road as a fallback.
     } finally {
       this.loading = false;
     }
@@ -200,7 +196,6 @@ export class OpenWorld {
       this.roadGroup = null;
     }
 
-    // Restore original map when leaving Open World.
     this.scenery.setVisible(true);
   }
 }
