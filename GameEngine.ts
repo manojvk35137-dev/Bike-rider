@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -64,7 +65,6 @@ export class GameEngine {
   private isMobile = false;
   private smoothMode = false;
 
-  // Render pacing: rendering is capped at 60 Hz; simulation still uses RAF delta.
   private lastRenderTime = 0;
   private readonly TARGET_FRAME_MS = 1000 / 60;
 
@@ -433,6 +433,11 @@ export class GameEngine {
     this.openWorld?.dispose();
     this.openWorld = null;
     this.isOpenWorld = false;
+
+    // Restore original scenery and traffic for Race Mode.
+    this.scenery.setVisible(true);
+    this.traffic.setVisible(true);
+
     this.mode = mode;
     this.isGameOver = false;
     this.isCrashing = false;
@@ -475,6 +480,12 @@ export class GameEngine {
     this.openWorld?.dispose();
     this.openWorld = new OpenWorld(this.scene);
     this.isOpenWorld = true;
+
+    // Hide the old procedural scenery and traffic.
+    // Open World will display its own road.glb.
+    this.scenery.setVisible(false);
+    this.traffic.setVisible(false);
+
     this.isGameOver = false;
     this.isCrashing = false;
     this.isPaused = false;
@@ -516,7 +527,7 @@ export class GameEngine {
   public resumeGame() {
     this.isPaused = false;
     sounds.resume();
-    this.clock.getDelta(); // discard paused interval to avoid a large simulation step
+    this.clock.getDelta();
   }
 
   private handleCrash() {
