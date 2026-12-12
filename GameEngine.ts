@@ -595,17 +595,35 @@ export class GameEngine {
     }
   };
 
+  // Open World controls: direct throttle input, smooth steering and camera.
   private updateOpenWorldGameplay(delta: number) {
     if (!this.openWorld) return;
 
     const bike = this.currentBike;
-    let steerDir = 0;
 
+    let steerDir = 0;
     if (this.inputs.steerLeft) steerDir--;
     if (this.inputs.steerRight) steerDir++;
 
-    const currentSpeed = Math.max(0, Number.isFinite(this.speedKmh) ? this.speedKmh : 0);
-    const topSpeed = Math.max(1, bike.topSpeedKmh);
+    const currentSpeed = Math.max(
+      0,
+      Number.isFinite(this.speedKmh) ? this.speedKmh : 0
+    );
+
+    const topSpeed = Math.max(
+      1,
+      Number.isFinite(bike.topSpeedKmh) ? bike.topSpeedKmh : 120
+    );
+
+    const acceleration = Math.max(
+      1,
+      Number.isFinite(bike.accelRate) ? bike.accelRate : 18
+    );
+
+    const braking = Math.max(
+      1,
+      Number.isFinite(bike.brakeRate) ? bike.brakeRate : 30
+    );
 
     this.throttleIntensity = THREE.MathUtils.damp(
       this.throttleIntensity,
@@ -621,18 +639,30 @@ export class GameEngine {
       delta
     );
 
-    if (this.brakeIntensity > 0.05) {
+    if (this.inputs.brake) {
       this.speedKmh = Math.max(
         0,
-        currentSpeed - bike.brakeRate * this.brakeIntensity * delta
+        currentSpeed -
+          braking * Math.max(0.35, this.brakeIntensity) * delta
       );
-    } else if (this.throttleIntensity > 0.02) {
-      const normalized = Math.min(1, currentSpeed / topSpeed);
-      const power = Math.max(0.24, 1 - Math.pow(normalized, 1.35));
+    } else if (this.inputs.throttle) {
+      const normalized = THREE.MathUtils.clamp(
+        currentSpeed / topSpeed,
+        0,
+        1
+      );
+
+      const power = Math.max(
+        0.24,
+        1 - Math.pow(normalized, 1.35)
+      );
 
       this.speedKmh = Math.min(
         topSpeed,
-        currentSpeed + bike.accelRate * 1.3 * this.throttleIntensity * power * delta
+        currentSpeed +
+          acceleration * 1.3 *
+          Math.max(0.35, this.throttleIntensity) *
+          power * delta
       );
     } else {
       this.speedKmh = Math.max(
@@ -651,23 +681,33 @@ export class GameEngine {
       delta
     );
 
-    // The bike turns around its vertical axis.
-    // Steering becomes more responsive as the bike gains speed.
-    const speedRatio = THREE.MathUtils.clamp(this.speedKmh / 35, 0.08, 1);
-    const turnRate = this.OPEN_WORLD_TURN_RATE * speedRatio;
+    // Continuous heading rotation allows full 360-degree turns.
+    const speedRatio = THREE.MathUtils.clamp(
+      this.speedKmh / 35,
+      0.08,
+      1
+    );
 
-    this.openWorldHeading += this.openWorldSteer * turnRate * delta;
+    this.openWorldHeading +=
+      this.openWorldSteer *
+      this.OPEN_WORLD_TURN_RATE *
+      speedRatio *
+      delta;
 
-    // Keep heading in a stable range.
-    if (this.openWorldHeading > Math.PI * 2) {
-      this.openWorldHeading -= Math.PI * 2;
-    } else if (this.openWorldHeading < -Math.PI * 2) {
-      this.openWorldHeading += Math.PI * 2;
-    }
+    this.openWorldHeading = THREE.MathUtils.euclideanModulo(
+      this.openWorldHeading + Math.PI,
+      Math.PI * 2
+    ) - Math.PI;
 
-    // Lean into the turn, with less lean at very low speed.
-    const leanAmount = THREE.MathUtils.clamp(this.speedKmh / 45, 0.12, 1);
-    this.targetLean = -this.openWorldSteer *
+    // Smooth bike lean.
+    const leanAmount = THREE.MathUtils.clamp(
+      this.speedKmh / 45,
+      0.12,
+      1
+    );
+
+    this.targetLean =
+      -this.openWorldSteer *
       GAME_CONSTANTS.MAX_LEAN_ANGLE *
       leanAmount;
 
@@ -678,7 +718,7 @@ export class GameEngine {
       delta
     );
 
-    // Move in the direction the bike is facing.
+    // Move in the direction the bike faces.
     const speedMs = this.speedKmh / 3.6;
     const forwardX = Math.sin(this.openWorldHeading);
     const forwardZ = -Math.cos(this.openWorldHeading);
@@ -686,8 +726,8 @@ export class GameEngine {
     this.playerX += forwardX * speedMs * delta;
     this.playerZ += forwardZ * speedMs * delta;
 
-    // Update the existing road segments.
-    this.openWorld.update(this.playerZ);
+    // Recenter terrain under the player and update road segments.
+    this.openWorld.update(this.playerX, this.playerZ);
 
     this.distanceMeters += speedMs * delta;
     this.maxSpeedReached = Math.max(
@@ -697,11 +737,11 @@ export class GameEngine {
 
     this.updateGears();
 
-    // Smooth chase camera, positioned behind the current heading.
+    // Smooth chase camera follows the bike's heading.
     this.cameraForward.set(
-      Math.sin(this.openWorldHeading),
+      forwardX,
       0,
-      -Math.cos(this.openWorldHeading)
+      forwardZ
     );
 
     const cameraGroundY = this.openWorld.getHeightAt(
@@ -736,30 +776,27 @@ export class GameEngine {
       delta
     );
 
-    this.cameraLookTarget.set(
-      this.playerX + this.cameraForward.x * 8,
-      cameraGroundY + 1.1,
-      this.playerZ + this.cameraForward.z * 8
-    );
-
     const pitch =
       GAME_CONSTANTS.CAMERA_BASE_PITCH +
       (this.inputs.throttle ? -0.012 : 0) +
       (this.inputs.brake ? 0.018 : 0);
 
     this.camera.rotation.order = 'YXZ';
+
     this.camera.rotation.x = THREE.MathUtils.damp(
       this.camera.rotation.x,
       pitch,
       6,
       delta
     );
+
     this.camera.rotation.y = THREE.MathUtils.dampAngle(
       this.camera.rotation.y,
       this.openWorldHeading,
       this.OPEN_WORLD_CAMERA_SMOOTHING,
       delta
     );
+
     this.camera.rotation.z = THREE.MathUtils.damp(
       this.camera.rotation.z,
       this.currentLean * 0.22,
