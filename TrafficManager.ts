@@ -13,6 +13,7 @@ export class TrafficManager {
   public vehicles: VehicleInstance[] = [];
   public mode: GameMode = 'one-way';
   private roadPath: RoadPath;
+  private visible = true;
 
   public onCollision?: () => void;
   public onCloseCall?: (info: {
@@ -27,6 +28,13 @@ export class TrafficManager {
     this.roadPath = roadPath ?? new RoadPath();
   }
 
+  public setVisible(visible: boolean): void {
+    this.visible = visible;
+    for (const vehicle of this.vehicles) {
+      vehicle.mesh.visible = visible;
+    }
+  }
+
   public reset(playerZ: number, mode: GameMode = 'one-way'): void {
     this.mode = mode;
 
@@ -36,10 +44,10 @@ export class TrafficManager {
 
     this.vehicles = [];
 
-    for (let i = 0; i < 9; i++) {
-      const spawnZ =
-        playerZ - (45 + i * 32 + Math.random() * 15);
+    if (!this.visible) return;
 
+    for (let i = 0; i < 9; i++) {
+      const spawnZ = playerZ - (45 + i * 32 + Math.random() * 15);
       this.spawnVehicle(spawnZ);
     }
   }
@@ -47,11 +55,9 @@ export class TrafficManager {
   private getRandomVehicleType(lane: number): VehicleType {
     if (lane === 3) {
       const r = Math.random();
-
       if (r < 0.45) return 'truck';
       if (r < 0.75) return 'bus';
       if (r < 0.9) return 'van';
-
       return 'suv';
     }
 
@@ -59,13 +65,7 @@ export class TrafficManager {
       return Math.random() < 0.7 ? 'sedan' : 'suv';
     }
 
-    const types: VehicleType[] = [
-      'sedan',
-      'suv',
-      'van',
-      'sedan',
-    ];
-
+    const types: VehicleType[] = ['sedan', 'suv', 'van', 'sedan'];
     return types[Math.floor(Math.random() * types.length)]!;
   }
 
@@ -75,53 +75,37 @@ export class TrafficManager {
     }
 
     switch (lane) {
-      case 0:
-        return 115 + Math.random() * 20;
-      case 1:
-        return 98 + Math.random() * 18;
-      case 2:
-        return 85 + Math.random() * 16;
-      case 3:
-      default:
-        return 70 + Math.random() * 18;
+      case 0: return 115 + Math.random() * 20;
+      case 1: return 98 + Math.random() * 18;
+      case 2: return 85 + Math.random() * 16;
+      default: return 70 + Math.random() * 18;
     }
   }
 
   public spawnVehicle(spawnZ: number): void {
-    const laneIndex = Math.floor(
-      Math.random() * GAME_CONSTANTS.LANES_COUNT,
-    );
+    if (!this.visible) return;
 
+    const laneIndex = Math.floor(Math.random() * GAME_CONSTANTS.LANES_COUNT);
     const laneX = GAME_CONSTANTS.LANE_CENTERS[laneIndex];
-
     if (laneX === undefined) return;
 
     const minSpacing = 28;
-
     for (const vehicle of this.vehicles) {
-      if (
-        vehicle.lane === laneIndex &&
-        Math.abs(vehicle.z - spawnZ) < minSpacing
-      ) {
+      if (vehicle.lane === laneIndex && Math.abs(vehicle.z - spawnZ) < minSpacing) {
         return;
       }
     }
 
     const type = this.getRandomVehicleType(laneIndex);
-
-    const { mesh, taillightMat, dimensions } =
-      createVehicleModel(type);
+    const { mesh, taillightMat, dimensions } = createVehicleModel(type);
 
     mesh.position.copy(this.roadPath.toWorld(-spawnZ, laneX, 0));
     mesh.rotation.y = this.roadPath.getYaw(-spawnZ);
 
     const isOncoming =
-      this.mode === 'two-way' &&
-      (laneIndex === 0 || laneIndex === 1);
+      this.mode === 'two-way' && (laneIndex === 0 || laneIndex === 1);
 
-    if (isOncoming) {
-      mesh.rotation.y += Math.PI;
-    }
+    if (isOncoming) mesh.rotation.y += Math.PI;
 
     const baseSpeed = this.getLaneSpeed(laneIndex);
 
@@ -155,6 +139,8 @@ export class TrafficManager {
     playerSpeedKmh: number,
     previousPlayerZ: number = playerZ,
   ): void {
+    if (!this.visible) return;
+
     const {
       PLAYER_BOUNDS,
       CLOSE_CALL_MAX_DIST,
@@ -166,49 +152,33 @@ export class TrafficManager {
       let minZ = playerZ - 80;
 
       for (const vehicle of this.vehicles) {
-        if (vehicle.z < minZ) {
-          minZ = vehicle.z;
-        }
+        if (vehicle.z < minZ) minZ = vehicle.z;
       }
 
-      this.spawnVehicle(
-        minZ - (35 + Math.random() * 30),
-      );
+      this.spawnVehicle(minZ - (35 + Math.random() * 30));
     }
 
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const vehicle = this.vehicles[i];
-
       if (!vehicle) continue;
 
-      const speedMs =
-        (Math.abs(vehicle.speedKmh) * 1000) / 3600;
+      const speedMs = (Math.abs(vehicle.speedKmh) * 1000) / 3600;
 
-      if (vehicle.speedKmh >= 0) {
-        vehicle.z -= speedMs * delta;
-      } else {
-        vehicle.z += speedMs * delta;
-      }
+      if (vehicle.speedKmh >= 0) vehicle.z -= speedMs * delta;
+      else vehicle.z += speedMs * delta;
 
-      // Keep simulation coordinates road-relative; render on the shared curved path.
       vehicle.mesh.position.copy(this.roadPath.toWorld(-vehicle.z, vehicle.x, 0));
-      vehicle.mesh.rotation.y = this.roadPath.getYaw(-vehicle.z) + (vehicle.speedKmh < 0 ? Math.PI : 0);
+      vehicle.mesh.rotation.y =
+        this.roadPath.getYaw(-vehicle.z) +
+        (vehicle.speedKmh < 0 ? Math.PI : 0);
 
-      vehicle.x = THREE.MathUtils.lerp(
-        vehicle.x,
-        vehicle.targetX,
-        0.05,
-      );
-
-
+      vehicle.x = THREE.MathUtils.lerp(vehicle.x, vehicle.targetX, 0.05);
 
       let needsBrake = false;
 
       for (let j = 0; j < this.vehicles.length; j++) {
         if (i === j) continue;
-
         const other = this.vehicles[j];
-
         if (!other) continue;
 
         if (
@@ -226,7 +196,6 @@ export class TrafficManager {
           vehicle.baseSpeedKmh * 0.65,
           vehicle.speedKmh - 45 * delta,
         );
-
         vehicle.isBraking = true;
         vehicle.taillightMat.emissiveIntensity = 2.2;
       } else {
@@ -234,7 +203,6 @@ export class TrafficManager {
           vehicle.baseSpeedKmh,
           vehicle.speedKmh + 20 * delta,
         );
-
         vehicle.isBraking = false;
         vehicle.taillightMat.emissiveIntensity = 0.6;
       }
@@ -245,13 +213,11 @@ export class TrafficManager {
       const halfVehL = vehicle.length * 0.46;
 
       const overlapX =
-        Math.abs(playerX - vehicle.x) <
-        halfPlayerW + halfVehW;
+        Math.abs(playerX - vehicle.x) < halfPlayerW + halfVehW;
 
-      // Sweep the player's path between frames so high visual Nitro speed
-      // cannot skip through a vehicle between collision checks.
       const playerMinZ = Math.min(previousPlayerZ, playerZ);
       const playerMaxZ = Math.max(previousPlayerZ, playerZ);
+
       const overlapZ =
         vehicle.z >= playerMinZ - halfPlayerL - halfVehL &&
         vehicle.z <= playerMaxZ + halfPlayerL + halfVehL;
@@ -262,8 +228,9 @@ export class TrafficManager {
       }
 
       const lateralDist = Math.abs(playerX - vehicle.x);
+      const closeCallHalfLength =
+        (vehicle.length + PLAYER_BOUNDS.length) * 0.5;
 
-      const closeCallHalfLength = (vehicle.length + PLAYER_BOUNDS.length) * 0.5;
       const isAlongside =
         vehicle.z >= playerMinZ - closeCallHalfLength &&
         vehicle.z <= playerMaxZ + closeCallHalfLength;
@@ -278,11 +245,8 @@ export class TrafficManager {
           playerSpeedKmh >= CLOSE_CALL_MIN_SPEED_KMH
         ) {
           vehicle.closeCallAwarded = true;
-
           const speedFactor = Math.floor(playerSpeedKmh / 20);
-
-          const points =
-            CLOSE_CALL_BONUS_SCORE + speedFactor * 50;
+          const points = CLOSE_CALL_BONUS_SCORE + speedFactor * 50;
 
           this.onCloseCall?.({
             points,
@@ -293,8 +257,7 @@ export class TrafficManager {
       }
 
       const tooFarBehind =
-        vehicle.z >
-        playerZ + GAME_CONSTANTS.DESPAWN_BEHIND_DISTANCE;
+        vehicle.z > playerZ + GAME_CONSTANTS.DESPAWN_BEHIND_DISTANCE;
 
       const tooFarAhead =
         vehicle.z <
