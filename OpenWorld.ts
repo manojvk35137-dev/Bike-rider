@@ -5,6 +5,7 @@ import { SceneryManager } from './Scenery';
 
 export class OpenWorld {
   private scenery: SceneryManager;
+  private scene: THREE.Scene;
   private disposed = false;
 
   private roadGroup: THREE.Group | null = null;
@@ -13,16 +14,20 @@ export class OpenWorld {
 
   constructor(
     scenery: SceneryManager,
-    enable3DMap: boolean = false
+    enable3DMap: boolean = false,
+    scene: THREE.Scene
   ) {
     this.scenery = scenery;
+    this.scene = scene;
     this.use3DMap = enable3DMap;
 
-    this.scenery.setVisible(true);
     this.scenery.reset(0);
 
+    // 3D mode: hide old scenery immediately.
+    this.scenery.setVisible(!enable3DMap);
+
     if (this.use3DMap) {
-      this.load3DMap();
+      void this.load3DMap();
     }
   }
 
@@ -49,15 +54,13 @@ export class OpenWorld {
         `${baseUrl}models/road.glb`
       );
 
-      const root = gltf.scene;
-
       if (this.disposed) {
-        this.disposeObject(root);
+        this.disposeObject(gltf.scene);
         return;
       }
 
-      // Convert the model's Z-up coordinates
-      // into Three.js Y-up coordinates.
+      const root = gltf.scene;
+
       const basis = new THREE.Matrix4().makeBasis(
         new THREE.Vector3(0, 0, -1),
         new THREE.Vector3(1, 0, 0),
@@ -80,8 +83,8 @@ export class OpenWorld {
         throw new Error('Invalid road.glb dimensions');
       }
 
-      // Fit the road to approximately 18 world units wide.
       const scale = 18 / size.x;
+
       root.scale.setScalar(scale);
 
       root.position.set(
@@ -96,20 +99,20 @@ export class OpenWorld {
       group.name = 'OpenWorld3DMap';
       group.add(root);
 
-      this.scenery.scene.add(group);
+      this.scene.add(group);
       this.roadGroup = group;
 
-      // Hide the old map only after GLB loads successfully.
+      // Keep old scenery hidden.
       this.scenery.setVisible(false);
 
-      console.log('Open World 3D road loaded successfully.');
+      console.log('3D Open World map loaded.');
     } catch (error) {
-      console.error('Could not load Open World road.glb:', error);
+      console.error('3D road.glb loading failed:', error);
 
-      // Keep the original map as a fallback.
-      this.roadGroup = null;
       this.use3DMap = false;
-      this.scenery.setVisible(true);
+      this.scenery.setVisible(false);
+
+      // Do not show old road as a fallback.
     } finally {
       this.loading = false;
     }
@@ -124,7 +127,7 @@ export class OpenWorld {
       return;
     }
 
-    if (!this.uses3DMap) {
+    if (!this.use3DMap) {
       this.scenery.update(playerZ);
     }
   }
@@ -133,11 +136,7 @@ export class OpenWorld {
     playerX: number,
     playerZ: number
   ): number {
-    if (this.disposed) return 0;
-
-    if (this.uses3DMap) {
-      return 0;
-    }
+    if (this.disposed || this.use3DMap) return 0;
 
     return this.scenery.roadPath
       .toWorld(-playerZ, playerX, 0).y;
@@ -147,7 +146,7 @@ export class OpenWorld {
     playerX: number,
     playerZ: number
   ): THREE.Vector3 {
-    if (this.uses3DMap) {
+    if (this.use3DMap) {
       return new THREE.Vector3(playerX, 0, playerZ);
     }
 
@@ -159,9 +158,7 @@ export class OpenWorld {
   }
 
   public getRoadYaw(playerZ: number): number {
-    if (this.uses3DMap) {
-      return 0;
-    }
+    if (this.use3DMap) return 0;
 
     return this.scenery.roadPath.getYaw(-playerZ);
   }
@@ -198,12 +195,12 @@ export class OpenWorld {
     this.disposed = true;
 
     if (this.roadGroup) {
-      this.scenery.scene.remove(this.roadGroup);
+      this.scene.remove(this.roadGroup);
       this.disposeObject(this.roadGroup);
       this.roadGroup = null;
     }
 
-    // Restore the original map for Race Mode.
+    // Restore original map when leaving Open World.
     this.scenery.setVisible(true);
   }
 }
