@@ -32,7 +32,7 @@ jobs:
           echo "Road GLB size: $SIZE bytes"
 
           if [ "$SIZE" -lt 100000000 ]; then
-            echo "ERROR: road.glb is too small. Git LFS pointer may have been downloaded."
+            echo "ERROR: Git LFS file was not downloaded correctly"
             exit 1
           fi
 
